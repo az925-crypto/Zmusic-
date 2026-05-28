@@ -1,4 +1,20 @@
-# Scraper Tools
+# Pembuka
+
+pertama-tama saya ucapkan terimakasih terhadap
+
+### rhmt 
+saluran WhatsApp:
+https://whatsapp.com/channel/0029VbBjyjlJ93wa6hwSWa0p
+### Ditzzx
+saluran WhatsApp:
+https://whatsapp.com/channel/0029VbCHRSDAzNboLatr0W0o
+website:
+https://gist.ditzzzx.my.id/
+https://gist.github.com/Ditzzx-vibecoder
+
+yang telah manjadi insipirasi saya dalam projek ini saya mengucapkan terimakasih sebesar-besarnya kepada rhmt dan Ditzzx
+
+# Scraper 
 
 Daftar scraper yang tersedia:
 
