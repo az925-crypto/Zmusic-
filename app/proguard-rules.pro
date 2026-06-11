@@ -5,6 +5,14 @@
 -keep class org.mozilla.classfile.ClassFileWriter
 -dontwarn org.mozilla.javascript.tools.**
 
+# Rhino mereferensikan API JDK desktop yang TIDAK ada di Android dan TIDAK pernah
+# dipakai di runtime Android (jalur ScriptEngine/dynalink hanya untuk JVM desktop).
+# Tanpa dontwarn ini, R8 GAGAL total di assembleRelease: "Missing class java.beans.*"
+-dontwarn java.beans.**
+-dontwarn javax.script.**
+-dontwarn jdk.dynalink.**
+-dontwarn org.mozilla.javascript.engine.**
+
 # ── NewPipeExtractor: TimeAgo Patterns ────────────────────────────────────────
 # WAJIB untuk v0.25.0+! Parsing tanggal relatif ("2 jam lalu") menggunakan
 # refleksi ke kelas timeago patterns. Tanpa ini akan crash di build release.
