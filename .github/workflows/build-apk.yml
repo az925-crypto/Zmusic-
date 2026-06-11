@@ -1,0 +1,56 @@
+name: Build APK Zmusic
+
+on:
+  push:
+    branches: [ main, 'claude/**' ]
+    paths-ignore:
+      - '**.md'
+      - 'patches/**'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle (dengan cache)
+        uses: gradle/actions/setup-gradle@v4
+
+      # gradle.properties berisi override aapt2 khusus build dari HP (Termux:
+      # android.aapt2FromMavenOverride=/usr/bin/aapt2). Path itu tidak ada di
+      # runner CI — hapus barisnya di sini saja; file di repo tetap utuh
+      # supaya build di HP tetap jalan.
+      - name: Hapus override aapt2 khusus Termux
+        run: sed -i '/aapt2FromMavenOverride/d' gradle.properties
+
+      - name: Build debug APK
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: zmusic-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+
+      # Release (minify R8 + proguard-rules.pro ikut teruji) — unsigned,
+      # tidak bisa langsung di-install; berguna untuk verifikasi rules R8.
+      - name: Build release APK (unsigned)
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Upload release APK (unsigned)
+        uses: actions/upload-artifact@v4
+        with:
+          name: zmusic-release-unsigned-apk
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          retention-days: 14
