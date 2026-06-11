@@ -78,6 +78,7 @@ import com.zaaam.Zmusic.ui.artist.ArtistViewModel
 import com.zaaam.Zmusic.ui.components.MiniPlayerBar
 import com.zaaam.Zmusic.ui.equalizer.EqualizerScreen
 import com.zaaam.Zmusic.ui.equalizer.EqualizerViewModel
+import com.zaaam.Zmusic.ui.home.HomeNavActions
 import com.zaaam.Zmusic.ui.home.HomeScreen
 import com.zaaam.Zmusic.ui.home.HomeViewModel
 import com.zaaam.Zmusic.ui.library.LibraryScreen
@@ -248,38 +249,40 @@ fun ZmusicApp() {
                         navController.navigate(Screen.Player.route)
                     },
                     onSongLongClick = { clickedSong -> songToAddToPlaylist = clickedSong },
-                    onAboutClick    = { navController.navigate(Screen.About.route) },
-                    onDevPageClick  = { navController.navigate(Screen.Dev.route) },
-                    onSettingsClick = { navController.navigate(Screen.Settings.route) },
-                    // Quick Access navigation callbacks
-                    onSearchClick   = {
-                        navController.navigate(Screen.Search.route) {
-                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true; restoreState = true
-                        }
-                    },
-                    onLibraryClick  = {
-                        navController.navigate(Screen.Library.route) {
-                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true; restoreState = true
-                        }
-                    },
-                    onMoodClick     = {
-                        navController.navigate(Screen.Mood.route) {
-                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true; restoreState = true
-                        }
-                    },
-                    onStatsClick    = {
-                        navController.navigate(Screen.Stats.route) {
-                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true; restoreState = true
-                        }
-                    },
-                    // View > dedicated page callbacks
-                    onViewTrending  = { navController.navigate(Screen.Trending.route) },
-                    onViewRecent    = { navController.navigate(Screen.RecentlyPlayed.route) },
-                    onViewExplore   = { navController.navigate(Screen.Explore.route) }
+                    navActions      = HomeNavActions(
+                        onAboutClick    = { navController.navigate(Screen.About.route) },
+                        onDevPageClick  = { navController.navigate(Screen.Dev.route) },
+                        onSettingsClick = { navController.navigate(Screen.Settings.route) },
+                        // Quick Access navigation callbacks
+                        onSearchClick   = {
+                            navController.navigate(Screen.Search.route) {
+                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true; restoreState = true
+                            }
+                        },
+                        onLibraryClick  = {
+                            navController.navigate(Screen.Library.route) {
+                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true; restoreState = true
+                            }
+                        },
+                        onMoodClick     = {
+                            navController.navigate(Screen.Mood.route) {
+                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true; restoreState = true
+                            }
+                        },
+                        onStatsClick    = {
+                            navController.navigate(Screen.Stats.route) {
+                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true; restoreState = true
+                            }
+                        },
+                        // View > dedicated page callbacks
+                        onViewTrending  = { navController.navigate(Screen.Trending.route) },
+                        onViewRecent    = { navController.navigate(Screen.RecentlyPlayed.route) },
+                        onViewExplore   = { navController.navigate(Screen.Explore.route) }
+                    )
                 )
             }
 
