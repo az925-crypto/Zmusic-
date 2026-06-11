@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.BedtimeOff
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.PersonSearch
@@ -79,6 +80,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -98,6 +100,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.palette.graphics.Palette
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import coil.imageLoader
 import coil.request.ImageRequest
@@ -107,6 +110,7 @@ import com.zaaam.Zmusic.ui.components.GlassCard
 import com.zaaam.Zmusic.ui.components.GradientPlayButton
 import com.zaaam.Zmusic.ui.theme.rememberAccentColors
 import com.zaaam.Zmusic.util.DownloadState
+import com.zaaam.Zmusic.util.NowPlayingCardGenerator
 import com.zaaam.Zmusic.util.RepeatMode
 import com.zaaam.Zmusic.util.toTimeString
 import com.zaaam.Zmusic.util.toTimerString
@@ -129,6 +133,7 @@ fun PlayerScreen(
     onNavigateToArtist: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val shareScope = rememberCoroutineScope()
 
     val queueList    by viewModel.queueManager.queue.collectAsState()
     val currentIndex by viewModel.queueManager.currentIndex.collectAsState()
@@ -421,6 +426,20 @@ fun PlayerScreen(
                                 leadingIcon = { Icon(Icons.Default.Equalizer, null) },
                                 onClick     = { showOverflowMenu = false; onNavigateToEqualizer() }
                             )
+                            if (song != null) {
+                                DropdownMenuItem(
+                                    text        = { Text("Bagikan kartu") },
+                                    leadingIcon = { Icon(Icons.Default.Share, null) },
+                                    onClick     = {
+                                        showOverflowMenu = false
+                                        shareScope.launch {
+                                            NowPlayingCardGenerator.shareNowPlayingCard(
+                                                context, song.title, song.artist, song.thumbnailUrl
+                                            )
+                                        }
+                                    }
+                                )
+                            }
                             if (song != null) {
                                 when (val ds = downloadState) {
                                     is DownloadState.Downloading -> DropdownMenuItem(
