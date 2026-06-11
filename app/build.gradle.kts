@@ -1,0 +1,107 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.dagger.hilt.android")
+    id("com.google.devtools.ksp")
+}
+
+android {
+    namespace = "com.zaaam.Zmusic"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.zaaam.Zmusic"
+        minSdk = 26
+        targetSdk = 35
+        // versionCode WAJIB naik tiap rilis — Android menolak update APK dengan
+        // versionCode <= yang terpasang (user terpaksa uninstall = data Room hilang).
+        // Konvensi: versionName X.Y.Z -> versionCode XYZ (2.2.1 -> 221)
+        versionCode = 221
+        versionName = "2.2.1"
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+
+    compileOptions {
+        isCoreLibraryDesugaringEnabled = true
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
+    }
+
+    kotlinOptions {
+        jvmTarget = "11"
+    }
+
+    buildFeatures {
+        compose = true
+    }
+
+    packaging {
+        jniLibs {
+            keepDebugSymbols += "**/*.so"
+        }
+    }
+}
+
+// Semua versi dari gradle/libs.versions.toml — JANGAN hardcode versi di sini.
+// Versi di toml sudah disamakan dengan versi yang terbukti nge-build (tidak ada upgrade).
+dependencies {
+    // Core Library Desugaring
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
+
+    // AppCompat
+    implementation(libs.androidx.appcompat)
+
+    // Media3 (ExoPlayer)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.session)
+
+    // Room
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
+
+    // Hilt
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+    implementation(libs.hilt.navigation.compose)
+
+    // NewPipeExtractor
+    implementation(libs.newpipe.extractor)
+
+    // OkHttp
+    implementation(libs.okhttp)
+
+    // Image loader
+    implementation(libs.coil.compose)
+
+    // Palette API
+    implementation(libs.androidx.palette)
+
+    // Compose BOM (ui/material3/icons tanpa versi — diatur BOM)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.ui.tooling.preview)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.material.icons.extended)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+
+    // Coroutines
+    implementation(libs.kotlinx.coroutines.android)
+
+    debugImplementation(libs.androidx.ui.tooling)
+}
