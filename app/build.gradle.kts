@@ -23,6 +23,22 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // ── Signing release via env (untuk CI) ──────────────────────────────────
+    // Hanya aktif kalau env ZMUSIC_KEYSTORE_PATH tersedia (di GitHub Actions,
+    // di-set dari Secrets). Build lokal/HP TANPA env ini berperilaku persis
+    // seperti sebelumnya: release unsigned.
+    val ciKeystorePath: String? = System.getenv("ZMUSIC_KEYSTORE_PATH")
+    if (ciKeystorePath != null) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(ciKeystorePath)
+                storePassword = System.getenv("ZMUSIC_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ZMUSIC_KEY_ALIAS")
+                keyPassword = System.getenv("ZMUSIC_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -30,6 +46,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 

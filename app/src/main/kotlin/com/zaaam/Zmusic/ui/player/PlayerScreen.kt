@@ -10,14 +10,11 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,39 +25,34 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.BedtimeOff
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -70,7 +62,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,42 +70,35 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 // FIX #15: import toArgb dihapus — tidak dipakai di file ini
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.palette.graphics.Palette
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.zaaam.Zmusic.ui.components.AlbumArt
-import com.zaaam.Zmusic.ui.components.GlassCard
 import com.zaaam.Zmusic.ui.components.GradientPlayButton
 import com.zaaam.Zmusic.ui.theme.rememberAccentColors
 import com.zaaam.Zmusic.util.DownloadState
+import com.zaaam.Zmusic.util.NowPlayingCardGenerator
 import com.zaaam.Zmusic.util.RepeatMode
 import com.zaaam.Zmusic.util.toTimeString
 import com.zaaam.Zmusic.util.toTimerString
-
-private val speedOptions = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
-private val pitchOptions = listOf(0.75f, 0.875f, 1f, 1.125f, 1.25f)
-private val pitchLabels  = listOf("-4", "-2", "0", "+2", "+4") // semitone labels
-private val sleepTimerOptions = listOf(5, 10, 15, 20, 30, 45, 60)
 
 // Warna default jika Palette gagal — BATCH 5: navy lama diganti plum (Bg1/Bg0)
 private val DefaultBgStart = com.zaaam.Zmusic.ui.theme.Bg1
@@ -129,6 +113,7 @@ fun PlayerScreen(
     onNavigateToArtist: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val shareScope = rememberCoroutineScope()
 
     val queueList    by viewModel.queueManager.queue.collectAsState()
     val currentIndex by viewModel.queueManager.currentIndex.collectAsState()
@@ -422,6 +407,20 @@ fun PlayerScreen(
                                 onClick     = { showOverflowMenu = false; onNavigateToEqualizer() }
                             )
                             if (song != null) {
+                                DropdownMenuItem(
+                                    text        = { Text("Bagikan kartu") },
+                                    leadingIcon = { Icon(Icons.Default.Share, null) },
+                                    onClick     = {
+                                        showOverflowMenu = false
+                                        shareScope.launch {
+                                            NowPlayingCardGenerator.shareNowPlayingCard(
+                                                context, song.title, song.artist, song.thumbnailUrl
+                                            )
+                                        }
+                                    }
+                                )
+                            }
+                            if (song != null) {
                                 when (val ds = downloadState) {
                                     is DownloadState.Downloading -> DropdownMenuItem(
                                         text        = { Text("Mengunduh… ${(ds.progress * 100).toInt()}%") },
@@ -678,137 +677,6 @@ fun PlayerScreen(
     }
 }
 
-// ── Fullscreen Lyrics Overlay (gaya mockup 02) ────────────────────────────
-
-@Composable
-private fun FullLyricsOverlay(
-    song: com.zaaam.Zmusic.model.Song,
-    lyricsState: LyricsState,
-    currentPosition: Long,
-    accent: com.zaaam.Zmusic.ui.theme.AccentColors,
-    onDismiss: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            // Dasar SOLID dulu (biar tidak tembus), baru glow accent di atasnya
-            .background(Color(0xFF0C0A12))
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(accent.glow.copy(alpha = 0.22f), Color.Transparent),
-                    radius = 1400f
-                )
-            )
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { /* blok klik tembus */ }
-            .statusBarsPadding()
-    ) {
-        Column(Modifier.fillMaxSize()) {
-            // Top bar: chevron · judul/artis · spacer
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        Icons.Default.KeyboardArrowDown, "Tutup",
-                        modifier = Modifier.size(28.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(song.title, style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(song.artist, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Spacer(Modifier.size(48.dp))
-            }
-
-            when (lyricsState) {
-                is LyricsState.Success -> {
-                    val lyrics = lyricsState.lyrics
-                    if (lyrics.hasSynced) {
-                        val activeIndex = lyrics.synced.indexOfLast { it.timeMs <= currentPosition }
-                            .coerceAtLeast(0)
-                        val listState = rememberLazyListState()
-                        LaunchedEffect(activeIndex) {
-                            listState.animateScrollToItem((activeIndex - 2).coerceAtLeast(0))
-                        }
-                        LazyColumn(
-                            state          = listState,
-                            modifier       = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 30.dp),
-                            contentPadding = PaddingValues(top = 24.dp, bottom = 120.dp),
-                            verticalArrangement = Arrangement.spacedBy(18.dp)
-                        ) {
-                            itemsIndexed(lyrics.synced) { index, line ->
-                                val isActive = index == activeIndex
-                                val isPast   = index < activeIndex
-                                if (isActive) {
-                                    Text(
-                                        text  = line.text.ifBlank { "♪" },
-                                        style = MaterialTheme.typography.headlineMedium.copy(
-                                            brush = Brush.linearGradient(
-                                                listOf(accent.secondary, accent.primary)
-                                            )
-                                        ),
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                } else {
-                                    Text(
-                                        text  = line.text.ifBlank { "♪" },
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        color = if (isPast)
-                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        // Lirik plain — tampilkan scrollable besar
-                        LazyColumn(
-                            modifier       = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 30.dp),
-                            contentPadding = PaddingValues(top = 24.dp, bottom = 120.dp)
-                        ) {
-                            item {
-                                Text(
-                                    text       = lyrics.plain,
-                                    style      = MaterialTheme.typography.headlineSmall,
-                                    color      = MaterialTheme.colorScheme.onSurface,
-                                    lineHeight = MaterialTheme.typography.headlineSmall.lineHeight * 1.4
-                                )
-                            }
-                        }
-                    }
-                }
-                is LyricsState.Loading -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    CircularProgressIndicator(color = accent.primary)
-                }
-                else -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    Text(
-                        "Lirik tidak tersedia untuk lagu ini",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-    }
-}
-
 // ── Visualizer 7 batang gaya mockup ──────────────────────────────────────
 
 @Composable
@@ -887,516 +755,5 @@ private fun SleepTimerBadge(remainingMs: Long, onCancel: () -> Unit) {
                 .size(14.dp)
                 .clickable { onCancel() }
         )
-    }
-}
-
-// ── Sleep Timer Bottom Sheet ──────────────────────────────────────────────
-
-@Composable
-private fun SleepTimerSheetContent(
-    isActive: Boolean,
-    remainingMs: Long?,
-    onSelectMinutes: (Int) -> Unit,
-    onCancel: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 8.dp)
-    ) {
-        // Handle bar
-        Box(
-            modifier = Modifier
-                .width(40.dp)
-                .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(Color.White.copy(alpha = 0.2f))
-                .align(Alignment.CenterHorizontally)
-        )
-
-        Spacer(Modifier.height(20.dp))
-
-        Text(
-            text       = "⏰  Sleep Timer",
-            style      = MaterialTheme.typography.titleLarge,
-            color      = MaterialTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text  = "Musik akan otomatis berhenti setelah waktu habis",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        Spacer(Modifier.height(24.dp))
-
-        // Tampilkan sisa waktu jika timer aktif
-        if (isActive && remainingMs != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f))
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                        RoundedCornerShape(14.dp)
-                    )
-                    .padding(16.dp)
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text  = "Timer Aktif",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text       = remainingMs.toTimerString(),
-                        style      = MaterialTheme.typography.headlineLarge,
-                        color      = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text  = "tersisa",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-        }
-
-        Text(
-            text  = if (isActive) "Ganti durasi:" else "Pilih durasi:",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(12.dp))
-
-        // Grid pilihan menit
-        val chunked = sleepTimerOptions.chunked(4)
-        chunked.forEach { row ->
-            Row(
-                modifier              = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                row.forEach { minutes ->
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                if (isActive) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                                else MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                            )
-                            .border(
-                                1.dp,
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                                RoundedCornerShape(12.dp)
-                            )
-                            .clickable { onSelectMinutes(minutes) }
-                            .padding(vertical = 14.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text       = "$minutes",
-                                style      = MaterialTheme.typography.titleMedium,
-                                color      = MaterialTheme.colorScheme.onSurface,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text  = "menit",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-                // Isi sisa kolom jika row tidak penuh
-                repeat(4 - row.size) {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-
-        if (isActive) {
-            Spacer(Modifier.height(8.dp))
-            TextButton(
-                onClick  = onCancel,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.BedtimeOff, null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Batalkan Timer", color = MaterialTheme.colorScheme.error)
-            }
-        }
-
-        Spacer(Modifier.height(24.dp))
-    }
-}
-
-// ── Queue Bottom Sheet ────────────────────────────────────────────────────
-
-@Composable
-private fun QueueSheetContent(
-    queue: List<com.zaaam.Zmusic.model.Song>,
-    currentIndex: Int,
-    onJumpTo: (Int) -> Unit,
-    onRemove: (Int) -> Unit,
-    onMove: (Int, Int) -> Unit = { _, _ -> }
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        // Header
-        Row(
-            modifier          = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(40.dp)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(Color.White.copy(alpha = 0.2f))
-                    .align(Alignment.CenterVertically)
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                text       = "Antrean",
-                style      = MaterialTheme.typography.titleMedium,
-                color      = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                text  = "${queue.size} lagu",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
-
-        // ── Kartu "Sedang Diputar" (gaya mockup 06) ────────────────────────
-        queue.getOrNull(currentIndex)?.let { nowSong ->
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(Color(0xFF3A1F3D), Color(0xFF241A30))
-                        )
-                    )
-                    .border(0.8.dp, Color(0xFFFF4D8D).copy(alpha = 0.25f), RoundedCornerShape(16.dp))
-                    .padding(14.dp)
-            ) {
-                Text(
-                    text          = "SEDANG DIPUTAR",
-                    style         = MaterialTheme.typography.labelSmall,
-                    color         = Color(0xFFFF9D5C)
-                )
-                Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    coil.compose.AsyncImage(
-                        model              = nowSong.thumbnailUrl,
-                        contentDescription = null,
-                        contentScale       = ContentScale.Crop,
-                        modifier           = Modifier
-                            .size(52.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                    )
-                    Spacer(Modifier.width(13.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(nowSong.title, style = MaterialTheme.typography.titleSmall,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(nowSong.artist, style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    com.zaaam.Zmusic.ui.components.EqualizerBars(height = 20.dp)
-                }
-            }
-        }
-
-        // List antrian
-        val listState = rememberLazyListState(
-            initialFirstVisibleItemIndex = (currentIndex - 1).coerceAtLeast(0)
-        )
-
-        LazyColumn(
-            state          = listState,
-            modifier       = Modifier
-                .fillMaxWidth()
-                .height(480.dp),
-            contentPadding = PaddingValues(vertical = 8.dp)
-        ) {
-            itemsIndexed(queue, key = { _, song -> song.id }) { index, queueSong ->
-                val isCurrentSong = index == currentIndex
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            if (isCurrentSong) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-                            else Color.Transparent
-                        )
-                        .clickable { onJumpTo(index) }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Indikator kiri: equalizer (aktif) / grip drag-reorder
-                    Box(
-                        modifier         = Modifier.width(30.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (isCurrentSong) {
-                            com.zaaam.Zmusic.ui.components.EqualizerBars()
-                        } else {
-                            val dragAccum = remember { floatArrayOf(0f) }
-                            val rowHeightPx = with(LocalDensity.current) { 64.dp.toPx() }
-                            Icon(
-                                Icons.Default.DragHandle, "Geser untuk urut",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .pointerInput(index, queue.size) {
-                                        detectVerticalDragGestures(
-                                            onDragStart = { dragAccum[0] = 0f },
-                                            onVerticalDrag = { change, delta ->
-                                                change.consume()
-                                                dragAccum[0] += delta
-                                                if (dragAccum[0] > rowHeightPx && index < queue.size - 1) {
-                                                    onMove(index, index + 1)
-                                                    dragAccum[0] = 0f
-                                                }
-                                                if (dragAccum[0] < -rowHeightPx && index > 0) {
-                                                    onMove(index, index - 1)
-                                                    dragAccum[0] = 0f
-                                                }
-                                            }
-                                        )
-                                    }
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.width(12.dp))
-
-                    // Thumbnail
-                    coil.compose.AsyncImage(
-                        model              = queueSong.thumbnailUrl,
-                        contentDescription = null,
-                        contentScale       = ContentScale.Crop,
-                        modifier           = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                    )
-
-                    Spacer(Modifier.width(12.dp))
-
-                    // Info
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text       = queueSong.title,
-                            style      = MaterialTheme.typography.bodyMedium,
-                            color      = if (isCurrentSong) MaterialTheme.colorScheme.primary
-                                         else MaterialTheme.colorScheme.onSurface,
-                            maxLines   = 1,
-                            overflow   = TextOverflow.Ellipsis,
-                            fontWeight = if (isCurrentSong) FontWeight.SemiBold else FontWeight.Normal
-                        )
-                        Text(
-                            text     = queueSong.artist,
-                            style    = MaterialTheme.typography.bodySmall,
-                            color    = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    // Hapus dari antrian (tidak bisa hapus lagu yang sedang main)
-                    if (!isCurrentSong) {
-                        IconButton(
-                            onClick  = { onRemove(index) },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.Close, "Hapus dari antrian",
-                                tint     = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    } else {
-                        Spacer(Modifier.width(36.dp))
-                    }
-                }
-
-                if (index < queue.size - 1) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 52.dp),
-                        color    = Color.White.copy(alpha = 0.05f)
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(8.dp))
-    }
-}
-
-// ── Lyrics Section (tidak berubah) ───────────────────────────────────────
-
-@Composable
-private fun LyricsSection(
-    song: com.zaaam.Zmusic.model.Song,
-    lyricsState: LyricsState,
-    showTranslation: Boolean,
-    isTranslating: Boolean,
-    currentPosition: Long,
-    onLoadLyrics: () -> Unit,
-    onToggleTranslation: () -> Unit,
-    onExpand: () -> Unit = {}
-) {
-    GlassCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape    = RoundedCornerShape(18.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier          = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    Icons.Default.MusicNote, null,
-                    tint     = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text     = "  Lirik · ketuk untuk layar penuh",
-                    style    = MaterialTheme.typography.titleSmall,
-                    color    = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { onExpand() }
-                )
-                if (lyricsState is LyricsState.Success) {
-                    if (isTranslating) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                    } else {
-                        IconButton(
-                            onClick  = onToggleTranslation,
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.Translate, "Terjemahkan",
-                                modifier = Modifier.size(20.dp),
-                                tint     = if (showTranslation) MaterialTheme.colorScheme.primary
-                                           else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            when (lyricsState) {
-                is LyricsState.Idle -> {
-                    TextButton(
-                        onClick  = onLoadLyrics,
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    ) { Text("Tampilkan Lirik") }
-                }
-                is LyricsState.Loading -> {
-                    CircularProgressIndicator(
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .size(32.dp)
-                    )
-                }
-                is LyricsState.NotFound -> {
-                    Text(
-                        text      = "Lirik tidak ditemukan untuk lagu ini.",
-                        style     = MaterialTheme.typography.bodySmall,
-                        color     = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier  = Modifier.fillMaxWidth()
-                    )
-                }
-                is LyricsState.Error -> {
-                    Text(
-                        text  = lyricsState.message,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                is LyricsState.Success -> {
-                    val lyrics = lyricsState.lyrics
-
-                    if (showTranslation && lyricsState.translated != null) {
-                        Text(
-                            text       = lyricsState.translated,
-                            style      = MaterialTheme.typography.bodyMedium,
-                            color      = MaterialTheme.colorScheme.onSurface,
-                            lineHeight = MaterialTheme.typography.bodyMedium.lineHeight
-                        )
-                    } else if (lyrics.hasSynced) {
-                        val activeIndex = lyrics.synced.indexOfLast { it.timeMs <= currentPosition }
-                            .coerceAtLeast(0)
-                        val listState   = rememberLazyListState()
-
-                        LaunchedEffect(activeIndex) {
-                            if (activeIndex > 0) listState.animateScrollToItem(
-                                (activeIndex - 1).coerceAtLeast(0)
-                            )
-                        }
-
-                        LazyColumn(
-                            state          = listState,
-                            modifier       = Modifier
-                                .fillMaxWidth()
-                                .height(220.dp),
-                            contentPadding = PaddingValues(vertical = 4.dp)
-                        ) {
-                            itemsIndexed(lyrics.synced) { index, line ->
-                                val isActive = index == activeIndex
-                                val textColor by animateColorAsState(
-                                    targetValue = if (isActive) MaterialTheme.colorScheme.primary
-                                                  else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    label       = "lyric_color"
-                                )
-                                Text(
-                                    text       = line.text.ifBlank { "♪" },
-                                    style      = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                                    color      = textColor,
-                                    textAlign  = TextAlign.Center,
-                                    modifier   = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 4.dp)
-                                )
-                            }
-                        }
-                    } else {
-                        Text(
-                            text       = lyrics.plain,
-                            style      = MaterialTheme.typography.bodyMedium,
-                            color      = MaterialTheme.colorScheme.onSurface,
-                            lineHeight = MaterialTheme.typography.bodyMedium.lineHeight
-                        )
-                    }
-                }
-            }
-        }
     }
 }
