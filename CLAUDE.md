@@ -12,7 +12,7 @@ Dibangun solo, di-build dari HP (AndroidIDE/Termux). Build itu lambat (5–15 me
 jadi **utamakan perubahan yang aman & terverifikasi** daripada eksperimen besar yang gampang gagal.
 
 - Package: `com.zaaam.Zmusic`
-- versionName: `2.2.1`
+- versionName: `2.2.2`
 - minSdk 26 · targetSdk 35 · compileSdk 35
 
 ---
