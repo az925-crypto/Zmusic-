@@ -43,34 +43,6 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
 
-      # ── Release ──────────────────────────────────────────────────────────
-      # Kalau Secrets keystore terisi → APK release TER-SIGN (siap install).
-      # Kalau belum → fallback release unsigned (tetap menguji R8/proguard).
-      # Cara isi Secrets: Settings → Secrets and variables → Actions →
-      #   ZMUSIC_KEYSTORE_BASE64, ZMUSIC_KEYSTORE_PASSWORD,
-      #   ZMUSIC_KEY_ALIAS, ZMUSIC_KEY_PASSWORD
-      - name: Siapkan keystore dari Secrets (jika ada)
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ZMUSIC_KEYSTORE_BASE64 }}
-        run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/zmusic.keystore"
-            echo "ZMUSIC_KEYSTORE_PATH=$RUNNER_TEMP/zmusic.keystore" >> "$GITHUB_ENV"
-            echo "Keystore siap — release akan di-sign."
-          else
-            echo "Secret keystore belum diisi — release akan unsigned."
-          fi
-
-      - name: Build release APK
-        env:
-          ZMUSIC_KEYSTORE_PASSWORD: ${{ secrets.ZMUSIC_KEYSTORE_PASSWORD }}
-          ZMUSIC_KEY_ALIAS: ${{ secrets.ZMUSIC_KEY_ALIAS }}
-          ZMUSIC_KEY_PASSWORD: ${{ secrets.ZMUSIC_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease --no-daemon --stacktrace
-
-      - name: Upload release APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: zmusic-release-apk
-          path: app/build/outputs/apk/release/app-release*.apk
-          retention-days: 14
+      # Build release sengaja dimatikan di CI (hemat waktu runner; cukup debug).
+      # Infrastruktur signing via Secrets ZMUSIC_* tetap ada di build.gradle.kts —
+      # kalau mau release lagi, kembalikan step assembleRelease dari riwayat git.
