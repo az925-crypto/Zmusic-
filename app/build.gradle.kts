@@ -6,6 +6,15 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+// Firebase: plugin google-services HANYA di-apply kalau google-services.json ADA.
+// Plugin ini menggagalkan build kalau di-apply tanpa file itu — jadi JANGAN ditaruh
+// di blok plugins{} di atas. CI/debug (tanpa file) tetap build; Firebase jadi inert
+// di runtime (lihat AnalyticsManager yang nge-guard FirebaseApp.getApps()).
+// File ditaruh user di app/google-services.json (di-generate dari Firebase Console).
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.zaaam.Zmusic"
     compileSdk = 35
@@ -17,8 +26,8 @@ android {
         // versionCode WAJIB naik tiap rilis — Android menolak update APK dengan
         // versionCode <= yang terpasang (user terpaksa uninstall = data Room hilang).
         // Konvensi: versionName X.Y.Z -> versionCode XYZ (2.2.1 -> 221)
-        versionCode = 222
-        versionName = "2.2.2"
+        versionCode = 223
+        versionName = "2.2.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -119,6 +128,11 @@ dependencies {
 
     // Coroutines
     implementation(libs.kotlinx.coroutines.android)
+
+    // Firebase Analytics (versi diatur Firebase BoM). Lihat AnalyticsManager —
+    // dependency aman ada walau google-services.json belum dipasang (inert).
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.analytics)
 
     debugImplementation(libs.androidx.ui.tooling)
 }
