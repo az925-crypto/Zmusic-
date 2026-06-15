@@ -1,0 +1,584 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 13c1a6a..2b4eeba 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -6,6 +6,15 @@ plugins {
+     id("com.google.devtools.ksp")
+ }
+ 
++// Firebase: plugin google-services HANYA di-apply kalau google-services.json ADA.
++// Plugin ini menggagalkan build kalau di-apply tanpa file itu — jadi JANGAN ditaruh
++// di blok plugins{} di atas. CI/debug (tanpa file) tetap build; Firebase jadi inert
++// di runtime (lihat AnalyticsManager yang nge-guard FirebaseApp.getApps()).
++// File ditaruh user di app/google-services.json (di-generate dari Firebase Console).
++if (file("google-services.json").exists()) {
++    apply(plugin = "com.google.gms.google-services")
++}
++
+ android {
+     namespace = "com.zaaam.Zmusic"
+     compileSdk = 35
+@@ -17,8 +26,8 @@ android {
+         // versionCode WAJIB naik tiap rilis — Android menolak update APK dengan
+         // versionCode <= yang terpasang (user terpaksa uninstall = data Room hilang).
+         // Konvensi: versionName X.Y.Z -> versionCode XYZ (2.2.1 -> 221)
+-        versionCode = 222
+-        versionName = "2.2.2"
++        versionCode = 224
++        versionName = "2.2.4"
+ 
+         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+     }
+@@ -62,6 +71,9 @@ android {
+ 
+     buildFeatures {
+         compose = true
++        // Generate BuildConfig.VERSION_NAME → dipakai layar About & Settings
++        // supaya versi yang tampil selalu ikut versionName (tak lagi hardcode/meleset).
++        buildConfig = true
+     }
+ 
+     packaging {
+@@ -120,5 +132,10 @@ dependencies {
+     // Coroutines
+     implementation(libs.kotlinx.coroutines.android)
+ 
++    // Firebase Analytics (versi diatur Firebase BoM). Lihat AnalyticsManager —
++    // dependency aman ada walau google-services.json belum dipasang (inert).
++    implementation(platform(libs.firebase.bom))
++    implementation(libs.firebase.analytics)
++
+     debugImplementation(libs.androidx.ui.tooling)
+ }
+\ No newline at end of file
+diff --git a/app/google-services.json b/app/google-services.json
+new file mode 100644
+index 0000000..d71898f
+--- /dev/null
++++ b/app/google-services.json
+@@ -0,0 +1,29 @@
++{
++  "project_info": {
++    "project_number": "***REMOVED***",
++    "project_id": "***REMOVED***",
++    "storage_bucket": "***REMOVED***.firebasestorage.app"
++  },
++  "client": [
++    {
++      "client_info": {
++        "mobilesdk_app_id": "1:***REMOVED***:android:***REMOVED***",
++        "android_client_info": {
++          "package_name": "com.zaaam.Zmusic"
++        }
++      },
++      "oauth_client": [],
++      "api_key": [
++        {
++          "current_key": "***REMOVED***"
++        }
++      ],
++      "services": {
++        "appinvite_service": {
++          "other_platform_oauth_client": []
++        }
++      }
++    }
++  ],
++  "configuration_version": "1"
++}
+\ No newline at end of file
+diff --git a/app/src/main/kotlin/com/zaaam/Zmusic/ZmusicApp.kt b/app/src/main/kotlin/com/zaaam/Zmusic/ZmusicApp.kt
+index 0d79bae..be60a5f 100644
+--- a/app/src/main/kotlin/com/zaaam/Zmusic/ZmusicApp.kt
++++ b/app/src/main/kotlin/com/zaaam/Zmusic/ZmusicApp.kt
+@@ -6,7 +6,9 @@ import coil.Coil
+ import coil.ImageLoader
+ import coil.disk.DiskCache
+ import coil.memory.MemoryCache
++import com.zaaam.Zmusic.analytics.AnalyticsManager
+ import com.zaaam.Zmusic.data.NewPipeDownloader
++import com.zaaam.Zmusic.data.SettingsRepository
+ import com.zaaam.Zmusic.data.ZmusicPoTokenProvider
+ import dagger.hilt.android.HiltAndroidApp
+ import org.schabi.newpipe.extractor.NewPipe
+@@ -20,6 +22,8 @@ class ZmusicApp : Application() {
+ 
+     @Inject lateinit var newPipeDownloader: NewPipeDownloader
+     @Inject lateinit var poTokenProvider: ZmusicPoTokenProvider
++    @Inject lateinit var analyticsManager: AnalyticsManager
++    @Inject lateinit var settingsRepository: SettingsRepository
+ 
+     // Flag agar bisa di-retry dari luar (misal HomeViewModel) kalau init gagal
+     var isNewPipeReady = false
+@@ -29,6 +33,17 @@ class ZmusicApp : Application() {
+         super.onCreate()
+         initCoilSingleton()
+         initNewPipe()
++        initAnalytics()
++    }
++
++    // Terapkan preferensi opt-out yang tersimpan ke Firebase Analytics. Inert
++    // (no-op) kalau google-services.json belum dipasang — lihat AnalyticsManager.
++    private fun initAnalytics() {
++        try {
++            analyticsManager.setEnabled(settingsRepository.isAnalyticsEnabled())
++        } catch (e: Exception) {
++            Log.e("ZmusicApp", "Gagal set status analytics", e)
++        }
+     }
+ 
+     // FIX POTENSI #5: Inisialisasi Coil singleton di Application.
+diff --git a/app/src/main/kotlin/com/zaaam/Zmusic/analytics/AnalyticsManager.kt b/app/src/main/kotlin/com/zaaam/Zmusic/analytics/AnalyticsManager.kt
+new file mode 100644
+index 0000000..23c1369
+--- /dev/null
++++ b/app/src/main/kotlin/com/zaaam/Zmusic/analytics/AnalyticsManager.kt
+@@ -0,0 +1,61 @@
++package com.zaaam.Zmusic.analytics
++
++import android.content.Context
++import android.os.Bundle
++import android.util.Log
++import com.google.firebase.FirebaseApp
++import com.google.firebase.analytics.FirebaseAnalytics
++import dagger.hilt.android.qualifiers.ApplicationContext
++import javax.inject.Inject
++import javax.inject.Singleton
++
++/**
++ * Pembungkus tipis Firebase Analytics yang AMAN saat Firebase belum dikonfigurasi.
++ *
++ * Kenapa perlu guard: plugin google-services baru aktif kalau ada
++ * app/google-services.json. Tanpa file itu (build CI/debug, atau sebelum user
++ * memasangnya), FirebaseApp TIDAK ter-inisialisasi. Memanggil
++ * FirebaseAnalytics.getInstance() dalam kondisi itu sia-sia/berisiko, jadi semua
++ * akses dilewatkan lewat [firebaseAnalytics] yang null-kalau-belum-siap → setiap
++ * method jadi no-op. App tidak akan pernah crash gara-gara analytics.
++ *
++ * Begitu user menaruh google-services.json dan rebuild, FirebaseApp auto-init via
++ * ContentProvider (sebelum Application.onCreate), guard di sini langsung valid, dan
++ * Analytics aktif tanpa perubahan kode lain.
++ */
++@Singleton
++class AnalyticsManager @Inject constructor(
++    @ApplicationContext private val context: Context
++) {
++    private val firebaseAnalytics: FirebaseAnalytics? by lazy {
++        try {
++            // JANGAN panggil getInstance() kalau belum ada FirebaseApp terkonfigurasi.
++            if (FirebaseApp.getApps(context).isNotEmpty()) {
++                FirebaseAnalytics.getInstance(context)
++            } else {
++                Log.d(TAG, "Firebase belum dikonfigurasi (google-services.json?). Analytics inert.")
++                null
++            }
++        } catch (e: Throwable) {
++            Log.e(TAG, "Gagal inisialisasi FirebaseAnalytics — analytics inert", e)
++            null
++        }
++    }
++
++    /** true kalau Firebase aktif (google-services.json terpasang). Untuk debugging. */
++    val isAvailable: Boolean get() = firebaseAnalytics != null
++
++    /** Hidup/matikan pengumpulan data (dipanggil dari toggle Settings + saat startup). */
++    fun setEnabled(enabled: Boolean) {
++        firebaseAnalytics?.setAnalyticsCollectionEnabled(enabled)
++    }
++
++    /** Catat event kustom. No-op kalau Firebase belum siap. */
++    fun logEvent(name: String, params: Bundle? = null) {
++        firebaseAnalytics?.logEvent(name, params)
++    }
++
++    private companion object {
++        const val TAG = "ZmusicAnalytics"
++    }
++}
+diff --git a/app/src/main/kotlin/com/zaaam/Zmusic/data/SettingsRepository.kt b/app/src/main/kotlin/com/zaaam/Zmusic/data/SettingsRepository.kt
+index 890f12d..1c87b9c 100644
+--- a/app/src/main/kotlin/com/zaaam/Zmusic/data/SettingsRepository.kt
++++ b/app/src/main/kotlin/com/zaaam/Zmusic/data/SettingsRepository.kt
+@@ -18,6 +18,7 @@ class SettingsRepository @Inject constructor(
+     companion object {
+         private const val KEY_FLOATING_BUBBLE  = "floating_bubble_enabled"
+         private const val KEY_MAX_CACHE_MB      = "max_cache_mb"
++        private const val KEY_ANALYTICS_ENABLED = "analytics_enabled"
+         const val DEFAULT_MAX_CACHE_MB          = 512   // 512 MB default
+         val CACHE_SIZE_OPTIONS                  = listOf(256, 512, 1024, 2048) // MB
+     }
+@@ -50,5 +51,21 @@ class SettingsRepository @Inject constructor(
+     }
+ 
+     fun getMaxCacheMb(): Int = prefs.getInt(KEY_MAX_CACHE_MB, DEFAULT_MAX_CACHE_MB)
++
++    // ── Statistik Anonim (Firebase Analytics) ─────────────────────────────
++    // Default TRUE (opt-out): pengumpulan aktif kecuali user mematikannya.
++
++    private val _analyticsEnabled = MutableStateFlow(
++        prefs.getBoolean(KEY_ANALYTICS_ENABLED, true)
++    )
++    val analyticsEnabled: StateFlow<Boolean> = _analyticsEnabled.asStateFlow()
++
++    fun setAnalyticsEnabled(enabled: Boolean) {
++        prefs.edit { putBoolean(KEY_ANALYTICS_ENABLED, enabled) }
++        _analyticsEnabled.value = enabled
++    }
++
++    fun isAnalyticsEnabled(): Boolean =
++        prefs.getBoolean(KEY_ANALYTICS_ENABLED, true)
+ }
+ 
+diff --git a/app/src/main/kotlin/com/zaaam/Zmusic/ui/MainActivity.kt b/app/src/main/kotlin/com/zaaam/Zmusic/ui/MainActivity.kt
+index 04476f5..748c1cd 100644
+--- a/app/src/main/kotlin/com/zaaam/Zmusic/ui/MainActivity.kt
++++ b/app/src/main/kotlin/com/zaaam/Zmusic/ui/MainActivity.kt
+@@ -6,7 +6,13 @@ import androidx.appcompat.app.AppCompatActivity
+ import androidx.activity.compose.setContent
+ import androidx.activity.enableEdgeToEdge
+ import androidx.compose.animation.animateColorAsState
++import androidx.compose.animation.core.Spring
++import androidx.compose.animation.core.animateFloatAsState
++import androidx.compose.animation.core.spring
+ import androidx.compose.animation.core.tween
++import androidx.compose.animation.fadeIn
++import androidx.compose.animation.fadeOut
++import androidx.compose.animation.scaleIn
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.border
+ import androidx.compose.foundation.clickable
+@@ -55,6 +61,7 @@ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.clip
++import androidx.compose.ui.draw.scale
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.vector.ImageVector
+ import androidx.compose.ui.platform.LocalContext
+@@ -238,7 +245,13 @@ fun ZmusicApp() {
+             startDestination = Screen.Home.route,
+             modifier         = Modifier
+                 .fillMaxSize()
+-                .padding(paddingValues)
++                .padding(paddingValues),
++            // Transisi antar layar — bikin pindah tab/halaman terasa mulus,
++            // bukan ganti seketika (snap). Fade + zoom halus, senada dgn animasi navbar.
++            enterTransition    = { fadeIn(tween(280)) + scaleIn(initialScale = 0.96f, animationSpec = tween(280)) },
++            exitTransition     = { fadeOut(tween(180)) },
++            popEnterTransition = { fadeIn(tween(280)) + scaleIn(initialScale = 0.96f, animationSpec = tween(280)) },
++            popExitTransition  = { fadeOut(tween(180)) }
+         ) {
+             composable(Screen.Home.route) {
+                 val homeViewModel: HomeViewModel = hiltViewModel()
+@@ -590,6 +603,13 @@ private fun FloatingNavItem(
+         label = "navBgColor"
+     )
+ 
++    // Sedikit "pop" springy saat tab dipilih — bikin navbar terasa hidup, tak kaku.
++    val iconScale by animateFloatAsState(
++        targetValue = if (isSelected) 1.12f else 1f,
++        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
++        label = "navIconScale"
++    )
++
+     Box(
+         modifier = Modifier
+             .clip(RoundedCornerShape(20.dp))
+@@ -609,7 +629,7 @@ private fun FloatingNavItem(
+                     imageVector        = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                     contentDescription = item.label,
+                     tint               = iconColor,
+-                    modifier           = Modifier.size(22.dp)
++                    modifier           = Modifier.size(22.dp).scale(iconScale)
+                 )
+                 Spacer(Modifier.width(6.dp))
+                 Text(
+@@ -625,7 +645,7 @@ private fun FloatingNavItem(
+                 imageVector        = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                 contentDescription = item.label,
+                 tint               = iconColor,
+-                modifier           = Modifier.size(24.dp)
++                modifier           = Modifier.size(24.dp).scale(iconScale)
+             )
+         }
+     }
+diff --git a/app/src/main/kotlin/com/zaaam/Zmusic/ui/about/AboutScreen.kt b/app/src/main/kotlin/com/zaaam/Zmusic/ui/about/AboutScreen.kt
+index a4dfbb8..0ff6d83 100644
+--- a/app/src/main/kotlin/com/zaaam/Zmusic/ui/about/AboutScreen.kt
++++ b/app/src/main/kotlin/com/zaaam/Zmusic/ui/about/AboutScreen.kt
+@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.text.withStyle
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
++import com.zaaam.Zmusic.BuildConfig
+ import com.zaaam.Zmusic.ui.components.GlassCard
+ 
+ @OptIn(ExperimentalMaterial3Api::class)
+@@ -83,10 +84,10 @@ fun AboutScreen(
+                 color = MaterialTheme.colorScheme.onBackground
+             )
+ 
+-            // FIX BUG #1: Versi diperbarui dari "v1.2.0" ke "v1.2.4"
+-            // agar sesuai dengan versionName di build.gradle.kts
++            // Versi diambil dari BuildConfig.VERSION_NAME (sumber tunggal: versionName
++            // di build.gradle.kts) — otomatis ikut tiap rilis, tak perlu edit manual.
+             Text(
+-                text  = "v2.1.0",
++                text  = "v${BuildConfig.VERSION_NAME}",
+                 style = MaterialTheme.typography.bodyMedium,
+                 color = MaterialTheme.colorScheme.onSurfaceVariant
+             )
+diff --git a/app/src/main/kotlin/com/zaaam/Zmusic/ui/components/SongItem.kt b/app/src/main/kotlin/com/zaaam/Zmusic/ui/components/SongItem.kt
+index 35f0afe..8f84d52 100644
+--- a/app/src/main/kotlin/com/zaaam/Zmusic/ui/components/SongItem.kt
++++ b/app/src/main/kotlin/com/zaaam/Zmusic/ui/components/SongItem.kt
+@@ -1,7 +1,11 @@
+ package com.zaaam.Zmusic.ui.components
+ 
++import androidx.compose.animation.core.animateFloatAsState
++import androidx.compose.animation.core.spring
+ import androidx.compose.foundation.ExperimentalFoundationApi
+ import androidx.compose.foundation.combinedClickable
++import androidx.compose.foundation.interaction.MutableInteractionSource
++import androidx.compose.foundation.interaction.collectIsPressedAsState
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.Spacer
+@@ -18,6 +22,7 @@ import androidx.compose.material3.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
++import androidx.compose.material3.ripple
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+@@ -25,6 +30,7 @@ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.scale
+ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.dp
+ import com.zaaam.Zmusic.model.Song
+@@ -45,10 +51,22 @@ fun SongItem(
+ ) {
+     var showMenu by remember { mutableStateOf(false) }
+ 
++    // Umpan-balik tekan: baris mengecil halus saat ditekan, balik dgn spring.
++    val interactionSource = remember { MutableInteractionSource() }
++    val pressed by interactionSource.collectIsPressedAsState()
++    val pressScale by animateFloatAsState(
++        targetValue = if (pressed) 0.97f else 1f,
++        animationSpec = spring(),
++        label = "songPressScale"
++    )
++
+     Row(
+         modifier = modifier
+             .fillMaxWidth()
++            .scale(pressScale)
+             .combinedClickable(
++                interactionSource = interactionSource,
++                indication = ripple(),
+                 onClick = onClick,
+                 onLongClick = { onLongClick?.invoke() }
+             )
+diff --git a/app/src/main/kotlin/com/zaaam/Zmusic/ui/search/SearchScreen.kt b/app/src/main/kotlin/com/zaaam/Zmusic/ui/search/SearchScreen.kt
+index bba4580..5e128bb 100644
+--- a/app/src/main/kotlin/com/zaaam/Zmusic/ui/search/SearchScreen.kt
++++ b/app/src/main/kotlin/com/zaaam/Zmusic/ui/search/SearchScreen.kt
+@@ -1,5 +1,7 @@
+ package com.zaaam.Zmusic.ui.search
+ 
++import androidx.compose.animation.Crossfade
++import androidx.compose.animation.core.tween
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.border
+ import androidx.compose.foundation.clickable
+@@ -147,7 +149,14 @@ fun SearchScreen(
+         )
+ 
+         // ── State Content ──────────────────────────────────────────────────
+-        when (val s = state) {
++        // Crossfade: perpindahan loading → hasil/empty/error nggak lagi nyentak.
++        Crossfade(
++            targetState   = state,
++            animationSpec = tween(250),
++            modifier      = Modifier.weight(1f).fillMaxWidth(),
++            label         = "searchState"
++        ) { s ->
++            when (s) {
+ 
+             is SearchState.Idle -> {
+                 Column(modifier = Modifier.fillMaxSize()) {
+@@ -177,22 +186,25 @@ fun SearchScreen(
+             }
+ 
+             is SearchState.Success -> {
+-                // Section label
+-                Text(
+-                    text          = "HASIL PENCARIAN",
+-                    fontSize      = 10.sp,
+-                    fontWeight    = FontWeight.SemiBold,
+-                    letterSpacing = 1.5.sp,
+-                    color         = TextSecondary,
+-                    modifier      = Modifier.padding(start = 20.dp, bottom = 6.dp)
+-                )
+-                LazyColumn {
+-                    items(s.results, key = { it.id }) { song ->
+-                        SongItem(
+-                            song        = song,
+-                            onClick     = { onSongClick(song, s.results) },
+-                            onLongClick = { onSongLongClick(song) }
+-                        )
++                Column(modifier = Modifier.fillMaxSize()) {
++                    // Section label
++                    Text(
++                        text          = "HASIL PENCARIAN",
++                        fontSize      = 10.sp,
++                        fontWeight    = FontWeight.SemiBold,
++                        letterSpacing = 1.5.sp,
++                        color         = TextSecondary,
++                        modifier      = Modifier.padding(start = 20.dp, bottom = 6.dp)
++                    )
++                    LazyColumn {
++                        items(s.results, key = { it.id }) { song ->
++                            SongItem(
++                                song        = song,
++                                onClick     = { onSongClick(song, s.results) },
++                                onLongClick = { onSongLongClick(song) },
++                                modifier    = Modifier.animateItem()
++                            )
++                        }
+                     }
+                 }
+             }
+@@ -225,6 +237,7 @@ fun SearchScreen(
+                     )
+                 }
+             }
++            }
+         }
+     }
+ }
+diff --git a/app/src/main/kotlin/com/zaaam/Zmusic/ui/settings/SettingsScreen.kt b/app/src/main/kotlin/com/zaaam/Zmusic/ui/settings/SettingsScreen.kt
+index 7701ec3..1aabeae 100644
+--- a/app/src/main/kotlin/com/zaaam/Zmusic/ui/settings/SettingsScreen.kt
++++ b/app/src/main/kotlin/com/zaaam/Zmusic/ui/settings/SettingsScreen.kt
+@@ -43,6 +43,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigateBack: () -> Unit) {
+     val bubbleEnabled    by viewModel.floatingBubbleEnabled.collectAsState()
+     val maxCacheMb       by viewModel.maxCacheMb.collectAsState()
+     val storageUsedLabel by viewModel.storageUsedLabel.collectAsState()
++    val analyticsEnabled by viewModel.analyticsEnabled.collectAsState()
+ 
+     var showPermissionDialog by remember { mutableStateOf(false) }
+     var showCacheDialog      by remember { mutableStateOf(false) }
+@@ -140,9 +141,20 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigateBack: () -> Unit) {
+                     onClick = { viewModel.refreshStorageInfo(); showCacheDialog = true }
+                 )
+ 
++                Spacer(Modifier.height(20.dp))
++                SettingsSectionHeader("Privasi")
++
++                SettingsToggleItem(
++                    icon = Icons.Default.Analytics, iconTint = BluePrimary,
++                    title = "Kirim statistik anonim",
++                    subtitle = "Bantu pengembang lihat jumlah pengguna aktif. Nggak ada data pribadi yang dikirim.",
++                    checked = analyticsEnabled,
++                    onCheckedChange = { viewModel.setAnalyticsEnabled(it) }
++                )
++
+                 Spacer(Modifier.height(24.dp))
+                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+-                    Text("Zmusic v2.0.0 · by Zaaam", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.25f))
++                    Text("Zmusic v${com.zaaam.Zmusic.BuildConfig.VERSION_NAME} · by Zaaam", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.25f))
+                 }
+                 Spacer(Modifier.height(100.dp))
+             }
+diff --git a/app/src/main/kotlin/com/zaaam/Zmusic/ui/settings/SettingsViewModel.kt b/app/src/main/kotlin/com/zaaam/Zmusic/ui/settings/SettingsViewModel.kt
+index 247ccbe..0161320 100644
+--- a/app/src/main/kotlin/com/zaaam/Zmusic/ui/settings/SettingsViewModel.kt
++++ b/app/src/main/kotlin/com/zaaam/Zmusic/ui/settings/SettingsViewModel.kt
+@@ -7,6 +7,7 @@ import android.net.Uri
+ import android.provider.Settings
+ import androidx.lifecycle.AndroidViewModel
+ import androidx.lifecycle.viewModelScope
++import com.zaaam.Zmusic.analytics.AnalyticsManager
+ import com.zaaam.Zmusic.data.SettingsRepository
+ import com.zaaam.Zmusic.service.FloatingPlayerService
+ import com.zaaam.Zmusic.util.AudioDownloadManager
+@@ -21,7 +22,8 @@ import javax.inject.Inject
+ class SettingsViewModel @Inject constructor(
+     application: Application,
+     private val settingsRepository: SettingsRepository,
+-    private val downloadManager: AudioDownloadManager
++    private val downloadManager: AudioDownloadManager,
++    private val analyticsManager: AnalyticsManager
+ ) : AndroidViewModel(application) {
+ 
+     val floatingBubbleEnabled: StateFlow<Boolean> =
+@@ -29,6 +31,8 @@ class SettingsViewModel @Inject constructor(
+ 
+     val maxCacheMb: StateFlow<Int> = settingsRepository.maxCacheMb
+ 
++    val analyticsEnabled: StateFlow<Boolean> = settingsRepository.analyticsEnabled
++
+     private val _storageUsedLabel = MutableStateFlow("0 MB")
+     val storageUsedLabel: StateFlow<String> = _storageUsedLabel.asStateFlow()
+ 
+@@ -56,6 +60,11 @@ class SettingsViewModel @Inject constructor(
+         settingsRepository.setMaxCacheMb(mb)
+     }
+ 
++    fun setAnalyticsEnabled(enabled: Boolean) {
++        settingsRepository.setAnalyticsEnabled(enabled)
++        analyticsManager.setEnabled(enabled)
++    }
++
+     fun requestOverlayPermission(context: Context) {
+         val intent = Intent(
+             Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+diff --git a/build.gradle.kts b/build.gradle.kts
+index 0568859..565d959 100644
+--- a/build.gradle.kts
++++ b/build.gradle.kts
+@@ -5,4 +5,8 @@ plugins {
+     id("org.jetbrains.kotlin.plugin.compose") version "2.0.21" apply false
+     id("com.google.dagger.hilt.android") version "2.51" apply false
+     id("com.google.devtools.ksp") version "2.0.21-1.0.28" apply false
++    // apply false = hanya taruh di classpath, TIDAK dijalankan. Aman walau
++    // google-services.json belum ada; app/build.gradle.kts yang meng-apply
++    // kondisional (lihat di sana). Verifikasi versi terbaru kalau build gagal.
++    id("com.google.gms.google-services") version "4.4.2" apply false
+ }
+diff --git a/gradle/libs.versions.toml b/gradle/libs.versions.toml
+index 97451d4..d7e3b63 100644
+--- a/gradle/libs.versions.toml
++++ b/gradle/libs.versions.toml
+@@ -26,6 +26,11 @@ glance = "1.1.0"
+ junit = "4.13.2"
+ androidx-junit = "1.2.1"
+ espresso-core = "3.6.1"
++# Firebase Analytics — versi BARU, belum melewati build di HP. Verifikasi rilis stabil
++# terbaru kalau gagal: firebase.google.com/support/release-notes/android (BoM 33.x) &
++# plugin google-services (4.4.x). firebase-analytics version-less (diatur BoM).
++firebase-bom = "33.7.0"
++google-services = "4.4.2"
+ 
+ [libraries]
+ androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "core-ktx" }
+@@ -67,6 +72,9 @@ androidx-glance-material3 = { group = "androidx.glance", name = "glance-material
+ junit = { group = "junit", name = "junit", version.ref = "junit" }
+ androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidx-junit" }
+ androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espresso-core" }
++# Firebase — pakai BoM supaya artifact analytics tidak perlu versi eksplisit
++firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebase-bom" }
++firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics" }
+ 
+ [plugins]
+ android-application = { id = "com.android.application", version.ref = "agp" }
+@@ -75,3 +83,4 @@ kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "ko
+ kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+ hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
+ ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
++google-services = { id = "com.google.gms.google-services", version.ref = "google-services" }
