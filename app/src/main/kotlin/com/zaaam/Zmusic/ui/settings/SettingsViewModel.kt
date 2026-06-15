@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.zaaam.Zmusic.analytics.AnalyticsManager
 import com.zaaam.Zmusic.data.SettingsRepository
 import com.zaaam.Zmusic.service.FloatingPlayerService
 import com.zaaam.Zmusic.util.AudioDownloadManager
@@ -21,13 +22,16 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     application: Application,
     private val settingsRepository: SettingsRepository,
-    private val downloadManager: AudioDownloadManager
+    private val downloadManager: AudioDownloadManager,
+    private val analyticsManager: AnalyticsManager
 ) : AndroidViewModel(application) {
 
     val floatingBubbleEnabled: StateFlow<Boolean> =
         settingsRepository.floatingBubbleEnabled
 
     val maxCacheMb: StateFlow<Int> = settingsRepository.maxCacheMb
+
+    val analyticsEnabled: StateFlow<Boolean> = settingsRepository.analyticsEnabled
 
     private val _storageUsedLabel = MutableStateFlow("0 MB")
     val storageUsedLabel: StateFlow<String> = _storageUsedLabel.asStateFlow()
@@ -54,6 +58,11 @@ class SettingsViewModel @Inject constructor(
 
     fun setMaxCacheMb(mb: Int) {
         settingsRepository.setMaxCacheMb(mb)
+    }
+
+    fun setAnalyticsEnabled(enabled: Boolean) {
+        settingsRepository.setAnalyticsEnabled(enabled)
+        analyticsManager.setEnabled(enabled)
     }
 
     fun requestOverlayPermission(context: Context) {

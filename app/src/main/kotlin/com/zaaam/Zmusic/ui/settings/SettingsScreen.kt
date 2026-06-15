@@ -43,6 +43,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigateBack: () -> Unit) {
     val bubbleEnabled    by viewModel.floatingBubbleEnabled.collectAsState()
     val maxCacheMb       by viewModel.maxCacheMb.collectAsState()
     val storageUsedLabel by viewModel.storageUsedLabel.collectAsState()
+    val analyticsEnabled by viewModel.analyticsEnabled.collectAsState()
 
     var showPermissionDialog by remember { mutableStateOf(false) }
     var showCacheDialog      by remember { mutableStateOf(false) }
@@ -138,6 +139,17 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigateBack: () -> Unit) {
                     title = "Batas Unduhan",
                     subtitle = "Maks ${if (maxCacheMb < 1024) "$maxCacheMb MB" else "${maxCacheMb / 1024} GB"} untuk lagu yang diunduh",
                     onClick = { viewModel.refreshStorageInfo(); showCacheDialog = true }
+                )
+
+                Spacer(Modifier.height(20.dp))
+                SettingsSectionHeader("Privasi")
+
+                SettingsToggleItem(
+                    icon = Icons.Default.Analytics, iconTint = BluePrimary,
+                    title = "Kirim statistik anonim",
+                    subtitle = "Bantu pengembang lihat jumlah pengguna aktif. Nggak ada data pribadi yang dikirim.",
+                    checked = analyticsEnabled,
+                    onCheckedChange = { viewModel.setAnalyticsEnabled(it) }
                 )
 
                 Spacer(Modifier.height(24.dp))
