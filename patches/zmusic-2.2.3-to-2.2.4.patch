@@ -1,0 +1,270 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index f49fd9a..2b4eeba 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -26,8 +26,8 @@ android {
+         // versionCode WAJIB naik tiap rilis — Android menolak update APK dengan
+         // versionCode <= yang terpasang (user terpaksa uninstall = data Room hilang).
+         // Konvensi: versionName X.Y.Z -> versionCode XYZ (2.2.1 -> 221)
+-        versionCode = 223
+-        versionName = "2.2.3"
++        versionCode = 224
++        versionName = "2.2.4"
+ 
+         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+     }
+@@ -71,6 +71,9 @@ android {
+ 
+     buildFeatures {
+         compose = true
++        // Generate BuildConfig.VERSION_NAME → dipakai layar About & Settings
++        // supaya versi yang tampil selalu ikut versionName (tak lagi hardcode/meleset).
++        buildConfig = true
+     }
+ 
+     packaging {
+diff --git a/app/src/main/kotlin/com/zaaam/Zmusic/ui/MainActivity.kt b/app/src/main/kotlin/com/zaaam/Zmusic/ui/MainActivity.kt
+index 04476f5..748c1cd 100644
+--- a/app/src/main/kotlin/com/zaaam/Zmusic/ui/MainActivity.kt
++++ b/app/src/main/kotlin/com/zaaam/Zmusic/ui/MainActivity.kt
+@@ -6,7 +6,13 @@ import androidx.appcompat.app.AppCompatActivity
+ import androidx.activity.compose.setContent
+ import androidx.activity.enableEdgeToEdge
+ import androidx.compose.animation.animateColorAsState
++import androidx.compose.animation.core.Spring
++import androidx.compose.animation.core.animateFloatAsState
++import androidx.compose.animation.core.spring
+ import androidx.compose.animation.core.tween
++import androidx.compose.animation.fadeIn
++import androidx.compose.animation.fadeOut
++import androidx.compose.animation.scaleIn
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.border
+ import androidx.compose.foundation.clickable
+@@ -55,6 +61,7 @@ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.clip
++import androidx.compose.ui.draw.scale
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.vector.ImageVector
+ import androidx.compose.ui.platform.LocalContext
+@@ -238,7 +245,13 @@ fun ZmusicApp() {
+             startDestination = Screen.Home.route,
+             modifier         = Modifier
+                 .fillMaxSize()
+-                .padding(paddingValues)
++                .padding(paddingValues),
++            // Transisi antar layar — bikin pindah tab/halaman terasa mulus,
++            // bukan ganti seketika (snap). Fade + zoom halus, senada dgn animasi navbar.
++            enterTransition    = { fadeIn(tween(280)) + scaleIn(initialScale = 0.96f, animationSpec = tween(280)) },
++            exitTransition     = { fadeOut(tween(180)) },
++            popEnterTransition = { fadeIn(tween(280)) + scaleIn(initialScale = 0.96f, animationSpec = tween(280)) },
++            popExitTransition  = { fadeOut(tween(180)) }
+         ) {
+             composable(Screen.Home.route) {
+                 val homeViewModel: HomeViewModel = hiltViewModel()
+@@ -590,6 +603,13 @@ private fun FloatingNavItem(
+         label = "navBgColor"
+     )
+ 
++    // Sedikit "pop" springy saat tab dipilih — bikin navbar terasa hidup, tak kaku.
++    val iconScale by animateFloatAsState(
++        targetValue = if (isSelected) 1.12f else 1f,
++        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
++        label = "navIconScale"
++    )
++
+     Box(
+         modifier = Modifier
+             .clip(RoundedCornerShape(20.dp))
+@@ -609,7 +629,7 @@ private fun FloatingNavItem(
+                     imageVector        = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                     contentDescription = item.label,
+                     tint               = iconColor,
+-                    modifier           = Modifier.size(22.dp)
++                    modifier           = Modifier.size(22.dp).scale(iconScale)
+                 )
+                 Spacer(Modifier.width(6.dp))
+                 Text(
+@@ -625,7 +645,7 @@ private fun FloatingNavItem(
+                 imageVector        = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                 contentDescription = item.label,
+                 tint               = iconColor,
+-                modifier           = Modifier.size(24.dp)
++                modifier           = Modifier.size(24.dp).scale(iconScale)
+             )
+         }
+     }
+diff --git a/app/src/main/kotlin/com/zaaam/Zmusic/ui/about/AboutScreen.kt b/app/src/main/kotlin/com/zaaam/Zmusic/ui/about/AboutScreen.kt
+index a4dfbb8..0ff6d83 100644
+--- a/app/src/main/kotlin/com/zaaam/Zmusic/ui/about/AboutScreen.kt
++++ b/app/src/main/kotlin/com/zaaam/Zmusic/ui/about/AboutScreen.kt
+@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.text.withStyle
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
++import com.zaaam.Zmusic.BuildConfig
+ import com.zaaam.Zmusic.ui.components.GlassCard
+ 
+ @OptIn(ExperimentalMaterial3Api::class)
+@@ -83,10 +84,10 @@ fun AboutScreen(
+                 color = MaterialTheme.colorScheme.onBackground
+             )
+ 
+-            // FIX BUG #1: Versi diperbarui dari "v1.2.0" ke "v1.2.4"
+-            // agar sesuai dengan versionName di build.gradle.kts
++            // Versi diambil dari BuildConfig.VERSION_NAME (sumber tunggal: versionName
++            // di build.gradle.kts) — otomatis ikut tiap rilis, tak perlu edit manual.
+             Text(
+-                text  = "v2.1.0",
++                text  = "v${BuildConfig.VERSION_NAME}",
+                 style = MaterialTheme.typography.bodyMedium,
+                 color = MaterialTheme.colorScheme.onSurfaceVariant
+             )
+diff --git a/app/src/main/kotlin/com/zaaam/Zmusic/ui/components/SongItem.kt b/app/src/main/kotlin/com/zaaam/Zmusic/ui/components/SongItem.kt
+index 35f0afe..8f84d52 100644
+--- a/app/src/main/kotlin/com/zaaam/Zmusic/ui/components/SongItem.kt
++++ b/app/src/main/kotlin/com/zaaam/Zmusic/ui/components/SongItem.kt
+@@ -1,7 +1,11 @@
+ package com.zaaam.Zmusic.ui.components
+ 
++import androidx.compose.animation.core.animateFloatAsState
++import androidx.compose.animation.core.spring
+ import androidx.compose.foundation.ExperimentalFoundationApi
+ import androidx.compose.foundation.combinedClickable
++import androidx.compose.foundation.interaction.MutableInteractionSource
++import androidx.compose.foundation.interaction.collectIsPressedAsState
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.Spacer
+@@ -18,6 +22,7 @@ import androidx.compose.material3.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
++import androidx.compose.material3.ripple
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+@@ -25,6 +30,7 @@ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.scale
+ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.dp
+ import com.zaaam.Zmusic.model.Song
+@@ -45,10 +51,22 @@ fun SongItem(
+ ) {
+     var showMenu by remember { mutableStateOf(false) }
+ 
++    // Umpan-balik tekan: baris mengecil halus saat ditekan, balik dgn spring.
++    val interactionSource = remember { MutableInteractionSource() }
++    val pressed by interactionSource.collectIsPressedAsState()
++    val pressScale by animateFloatAsState(
++        targetValue = if (pressed) 0.97f else 1f,
++        animationSpec = spring(),
++        label = "songPressScale"
++    )
++
+     Row(
+         modifier = modifier
+             .fillMaxWidth()
++            .scale(pressScale)
+             .combinedClickable(
++                interactionSource = interactionSource,
++                indication = ripple(),
+                 onClick = onClick,
+                 onLongClick = { onLongClick?.invoke() }
+             )
+diff --git a/app/src/main/kotlin/com/zaaam/Zmusic/ui/search/SearchScreen.kt b/app/src/main/kotlin/com/zaaam/Zmusic/ui/search/SearchScreen.kt
+index bba4580..5e128bb 100644
+--- a/app/src/main/kotlin/com/zaaam/Zmusic/ui/search/SearchScreen.kt
++++ b/app/src/main/kotlin/com/zaaam/Zmusic/ui/search/SearchScreen.kt
+@@ -1,5 +1,7 @@
+ package com.zaaam.Zmusic.ui.search
+ 
++import androidx.compose.animation.Crossfade
++import androidx.compose.animation.core.tween
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.border
+ import androidx.compose.foundation.clickable
+@@ -147,7 +149,14 @@ fun SearchScreen(
+         )
+ 
+         // ── State Content ──────────────────────────────────────────────────
+-        when (val s = state) {
++        // Crossfade: perpindahan loading → hasil/empty/error nggak lagi nyentak.
++        Crossfade(
++            targetState   = state,
++            animationSpec = tween(250),
++            modifier      = Modifier.weight(1f).fillMaxWidth(),
++            label         = "searchState"
++        ) { s ->
++            when (s) {
+ 
+             is SearchState.Idle -> {
+                 Column(modifier = Modifier.fillMaxSize()) {
+@@ -177,22 +186,25 @@ fun SearchScreen(
+             }
+ 
+             is SearchState.Success -> {
+-                // Section label
+-                Text(
+-                    text          = "HASIL PENCARIAN",
+-                    fontSize      = 10.sp,
+-                    fontWeight    = FontWeight.SemiBold,
+-                    letterSpacing = 1.5.sp,
+-                    color         = TextSecondary,
+-                    modifier      = Modifier.padding(start = 20.dp, bottom = 6.dp)
+-                )
+-                LazyColumn {
+-                    items(s.results, key = { it.id }) { song ->
+-                        SongItem(
+-                            song        = song,
+-                            onClick     = { onSongClick(song, s.results) },
+-                            onLongClick = { onSongLongClick(song) }
+-                        )
++                Column(modifier = Modifier.fillMaxSize()) {
++                    // Section label
++                    Text(
++                        text          = "HASIL PENCARIAN",
++                        fontSize      = 10.sp,
++                        fontWeight    = FontWeight.SemiBold,
++                        letterSpacing = 1.5.sp,
++                        color         = TextSecondary,
++                        modifier      = Modifier.padding(start = 20.dp, bottom = 6.dp)
++                    )
++                    LazyColumn {
++                        items(s.results, key = { it.id }) { song ->
++                            SongItem(
++                                song        = song,
++                                onClick     = { onSongClick(song, s.results) },
++                                onLongClick = { onSongLongClick(song) },
++                                modifier    = Modifier.animateItem()
++                            )
++                        }
+                     }
+                 }
+             }
+@@ -225,6 +237,7 @@ fun SearchScreen(
+                     )
+                 }
+             }
++            }
+         }
+     }
+ }
+diff --git a/app/src/main/kotlin/com/zaaam/Zmusic/ui/settings/SettingsScreen.kt b/app/src/main/kotlin/com/zaaam/Zmusic/ui/settings/SettingsScreen.kt
+index f0518fe..1aabeae 100644
+--- a/app/src/main/kotlin/com/zaaam/Zmusic/ui/settings/SettingsScreen.kt
++++ b/app/src/main/kotlin/com/zaaam/Zmusic/ui/settings/SettingsScreen.kt
+@@ -154,7 +154,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigateBack: () -> Unit) {
+ 
+                 Spacer(Modifier.height(24.dp))
+                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+-                    Text("Zmusic v2.0.0 · by Zaaam", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.25f))
++                    Text("Zmusic v${com.zaaam.Zmusic.BuildConfig.VERSION_NAME} · by Zaaam", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.25f))
+                 }
+                 Spacer(Modifier.height(100.dp))
+             }
