@@ -71,6 +71,9 @@ android {
 
     buildFeatures {
         compose = true
+        // Generate BuildConfig.VERSION_NAME → dipakai layar About & Settings
+        // supaya versi yang tampil selalu ikut versionName (tak lagi hardcode/meleset).
+        buildConfig = true
     }
 
     packaging {

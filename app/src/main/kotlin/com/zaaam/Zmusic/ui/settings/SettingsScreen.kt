@@ -154,7 +154,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigateBack: () -> Unit) {
 
                 Spacer(Modifier.height(24.dp))
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text("Zmusic v2.0.0 · by Zaaam", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.25f))
+                    Text("Zmusic v${com.zaaam.Zmusic.BuildConfig.VERSION_NAME} · by Zaaam", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.25f))
                 }
                 Spacer(Modifier.height(100.dp))
             }
