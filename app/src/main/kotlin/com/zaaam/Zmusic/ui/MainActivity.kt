@@ -6,7 +6,13 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -238,7 +245,13 @@ fun ZmusicApp() {
             startDestination = Screen.Home.route,
             modifier         = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
+                .padding(paddingValues),
+            // Transisi antar layar — bikin pindah tab/halaman terasa mulus,
+            // bukan ganti seketika (snap). Fade + zoom halus, senada dgn animasi navbar.
+            enterTransition    = { fadeIn(tween(280)) + scaleIn(initialScale = 0.96f, animationSpec = tween(280)) },
+            exitTransition     = { fadeOut(tween(180)) },
+            popEnterTransition = { fadeIn(tween(280)) + scaleIn(initialScale = 0.96f, animationSpec = tween(280)) },
+            popExitTransition  = { fadeOut(tween(180)) }
         ) {
             composable(Screen.Home.route) {
                 val homeViewModel: HomeViewModel = hiltViewModel()
@@ -590,6 +603,13 @@ private fun FloatingNavItem(
         label = "navBgColor"
     )
 
+    // Sedikit "pop" springy saat tab dipilih — bikin navbar terasa hidup, tak kaku.
+    val iconScale by animateFloatAsState(
+        targetValue = if (isSelected) 1.12f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        label = "navIconScale"
+    )
+
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(20.dp))
@@ -609,7 +629,7 @@ private fun FloatingNavItem(
                     imageVector        = if (isSelected) item.selectedIcon else item.unselectedIcon,
                     contentDescription = item.label,
                     tint               = iconColor,
-                    modifier           = Modifier.size(22.dp)
+                    modifier           = Modifier.size(22.dp).scale(iconScale)
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
@@ -625,7 +645,7 @@ private fun FloatingNavItem(
                 imageVector        = if (isSelected) item.selectedIcon else item.unselectedIcon,
                 contentDescription = item.label,
                 tint               = iconColor,
-                modifier           = Modifier.size(24.dp)
+                modifier           = Modifier.size(24.dp).scale(iconScale)
             )
         }
     }
