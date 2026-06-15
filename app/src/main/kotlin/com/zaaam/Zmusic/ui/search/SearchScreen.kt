@@ -1,5 +1,7 @@
 package com.zaaam.Zmusic.ui.search
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -147,7 +149,14 @@ fun SearchScreen(
         )
 
         // ── State Content ──────────────────────────────────────────────────
-        when (val s = state) {
+        // Crossfade: perpindahan loading → hasil/empty/error nggak lagi nyentak.
+        Crossfade(
+            targetState   = state,
+            animationSpec = tween(250),
+            modifier      = Modifier.weight(1f).fillMaxWidth(),
+            label         = "searchState"
+        ) { s ->
+            when (s) {
 
             is SearchState.Idle -> {
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -177,22 +186,25 @@ fun SearchScreen(
             }
 
             is SearchState.Success -> {
-                // Section label
-                Text(
-                    text          = "HASIL PENCARIAN",
-                    fontSize      = 10.sp,
-                    fontWeight    = FontWeight.SemiBold,
-                    letterSpacing = 1.5.sp,
-                    color         = TextSecondary,
-                    modifier      = Modifier.padding(start = 20.dp, bottom = 6.dp)
-                )
-                LazyColumn {
-                    items(s.results, key = { it.id }) { song ->
-                        SongItem(
-                            song        = song,
-                            onClick     = { onSongClick(song, s.results) },
-                            onLongClick = { onSongLongClick(song) }
-                        )
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Section label
+                    Text(
+                        text          = "HASIL PENCARIAN",
+                        fontSize      = 10.sp,
+                        fontWeight    = FontWeight.SemiBold,
+                        letterSpacing = 1.5.sp,
+                        color         = TextSecondary,
+                        modifier      = Modifier.padding(start = 20.dp, bottom = 6.dp)
+                    )
+                    LazyColumn {
+                        items(s.results, key = { it.id }) { song ->
+                            SongItem(
+                                song        = song,
+                                onClick     = { onSongClick(song, s.results) },
+                                onLongClick = { onSongLongClick(song) },
+                                modifier    = Modifier.animateItem()
+                            )
+                        }
                     }
                 }
             }
@@ -224,6 +236,7 @@ fun SearchScreen(
                         onAction    = { viewModel.search(query) }
                     )
                 }
+            }
             }
         }
     }

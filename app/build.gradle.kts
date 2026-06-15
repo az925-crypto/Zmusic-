@@ -26,8 +26,8 @@ android {
         // versionCode WAJIB naik tiap rilis — Android menolak update APK dengan
         // versionCode <= yang terpasang (user terpaksa uninstall = data Room hilang).
         // Konvensi: versionName X.Y.Z -> versionCode XYZ (2.2.1 -> 221)
-        versionCode = 223
-        versionName = "2.2.3"
+        versionCode = 224
+        versionName = "2.2.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -71,6 +71,9 @@ android {
 
     buildFeatures {
         compose = true
+        // Generate BuildConfig.VERSION_NAME → dipakai layar About & Settings
+        // supaya versi yang tampil selalu ikut versionName (tak lagi hardcode/meleset).
+        buildConfig = true
     }
 
     packaging {

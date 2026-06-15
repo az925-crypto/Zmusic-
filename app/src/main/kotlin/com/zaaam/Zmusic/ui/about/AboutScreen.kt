@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zaaam.Zmusic.BuildConfig
 import com.zaaam.Zmusic.ui.components.GlassCard
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -83,10 +84,10 @@ fun AboutScreen(
                 color = MaterialTheme.colorScheme.onBackground
             )
 
-            // FIX BUG #1: Versi diperbarui dari "v1.2.0" ke "v1.2.4"
-            // agar sesuai dengan versionName di build.gradle.kts
+            // Versi diambil dari BuildConfig.VERSION_NAME (sumber tunggal: versionName
+            // di build.gradle.kts) — otomatis ikut tiap rilis, tak perlu edit manual.
             Text(
-                text  = "v2.1.0",
+                text  = "v${BuildConfig.VERSION_NAME}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
