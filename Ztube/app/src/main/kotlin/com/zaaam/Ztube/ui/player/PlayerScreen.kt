@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -64,6 +65,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import com.zaaam.Ztube.model.AudioTrackOption
 import com.zaaam.Ztube.model.QualityOption
+import com.zaaam.Ztube.ui.LocalIsInPip
 
 private fun Context.findActivity(): Activity? {
     var ctx = this
@@ -78,14 +80,24 @@ private fun Context.findActivity(): Activity? {
 @Composable
 fun PlayerScreen(
     viewModel: PlayerViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onEnterPip: () -> Unit = {},
+    onPlayerActiveChange: (Boolean) -> Unit = {}
 ) {
     val ui by viewModel.ui.collectAsState()
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
 
+    val inPip = LocalIsInPip.current
     var isFullscreen by remember { mutableStateOf(false) }
+    val hideChrome = isFullscreen || inPip
     var showPlaylistDialog by remember { mutableStateOf(false) }
+
+    // Tandai layar Player aktif (buat auto-PiP saat pindah app).
+    DisposableEffect(Unit) {
+        onPlayerActiveChange(true)
+        onDispose { onPlayerActiveChange(false) }
+    }
 
     if (showPlaylistDialog) {
         PlaylistDialog(
@@ -102,6 +114,12 @@ fun PlayerScreen(
             player = viewModel.player
             useController = true
         }
+    }
+
+    // Saat PiP, sembunyikan kontrol bawaan PlayerView (sistem kasih kontrol sendiri).
+    LaunchedEffect(inPip) {
+        playerView.useController = !inPip
+        if (inPip) playerView.hideController()
     }
 
     // Tombol back keluar dari fullscreen dulu (bukan tutup layar).
@@ -136,7 +154,7 @@ fun PlayerScreen(
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        if (!isFullscreen) {
+        if (!hideChrome) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(end = 12.dp)) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = MaterialTheme.colorScheme.onBackground)
@@ -145,9 +163,9 @@ fun PlayerScreen(
             }
         }
 
-        // Video surface — fullscreen mengisi sisa layar, normal 16:9.
+        // Video surface — fullscreen/PiP mengisi layar, normal 16:9.
         Box(
-            modifier = if (isFullscreen) {
+            modifier = if (hideChrome) {
                 Modifier.fillMaxWidth().weight(1f).background(Color.Black)
             } else {
                 Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)
@@ -172,7 +190,7 @@ fun PlayerScreen(
             }
         }
 
-        if (!isFullscreen) {
+        if (!hideChrome) {
             Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp)) {
                 Text(
                     text = ui.title.ifEmpty { "Memuat…" },
@@ -214,6 +232,9 @@ fun PlayerScreen(
                     }
                     IconButton(onClick = { showPlaylistDialog = true }) {
                         Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Tambah ke playlist", tint = MaterialTheme.colorScheme.onBackground)
+                    }
+                    IconButton(onClick = onEnterPip) {
+                        Icon(Icons.Default.PictureInPictureAlt, "Layar mengambang", tint = MaterialTheme.colorScheme.onBackground)
                     }
                     IconButton(onClick = { isFullscreen = true }) {
                         Icon(Icons.Default.Fullscreen, "Layar penuh", tint = MaterialTheme.colorScheme.onBackground)

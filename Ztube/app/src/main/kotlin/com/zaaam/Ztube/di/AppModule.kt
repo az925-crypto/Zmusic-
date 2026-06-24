@@ -1,6 +1,10 @@
 package com.zaaam.Ztube.di
 
 import android.content.Context
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.room.Room
 import com.zaaam.Ztube.data.local.LibraryDao
 import com.zaaam.Ztube.data.local.ZtubeDatabase
@@ -24,6 +28,19 @@ object AppModule {
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .build()
+
+    // ExoPlayer SINGLETON: di-share antara PlayerScreen (UI), PlaybackService
+    // (background + notifikasi), dan MainActivity (PiP). Audio focus + handle
+    // headset cabut + wake mode network biar lancar pas background.
+    @OptIn(UnstableApi::class)
+    @Provides
+    @Singleton
+    fun provideExoPlayer(@ApplicationContext context: Context): ExoPlayer =
+        ExoPlayer.Builder(context)
+            .setAudioAttributes(AudioAttributes.DEFAULT, /* handleAudioFocus = */ true)
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .build()
 
     @Provides
     @Singleton
