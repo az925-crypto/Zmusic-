@@ -3,6 +3,7 @@ package com.zaaam.Ztube.data
 import android.app.Application
 import android.util.Log
 import com.zaaam.Ztube.ZtubeApp
+import com.zaaam.Ztube.model.AudioTrackOption
 import com.zaaam.Ztube.model.QualityOption
 import com.zaaam.Ztube.model.Video
 import com.zaaam.Ztube.model.VideoStreams
@@ -13,6 +14,7 @@ import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
+import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.AudioTrackType
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
@@ -90,23 +92,25 @@ class VideoRepository @Inject constructor(
             val muxed = info.videoStreams.filter { it.content != null && it.isUrl }
             val videoOnly = info.videoOnlyStreams.filter { it.content != null && it.isUrl }
 
-            // Pilih audio untuk digabung dgn video-only (mode HD). PENTING: utamakan
-            // track ORIGINAL — YouTube sering punya banyak track audio (dubbing Arab/
-            // Hindi/dll). Tanpa filter ini, audio bitrate-tertinggi bisa jatuh ke
-            // track dubbing → video jadi "bahasa Arab". (NewPipe v0.26.3 deteksi tipe
-            // track via xTags, #1504.) audioTrackType null = anggap original.
+            // Kumpulkan track audio per bahasa. YouTube sering punya banyak track
+            // (original + dubbing Arab/Hindi/dll — NewPipe v0.26.3 deteksi via xTags
+            // #1504). Group per track, ambil bitrate tertinggi tiap track, urutkan
+            // original di depan. Track ORIGINAL = default (lihat PlayerViewModel) biar
+            // HD nggak ketuker ke dubbing.
             val audioCandidates = info.audioStreams.filter { it.content != null && it.isUrl }
-            val bestAudio = audioCandidates
-                .filter { it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL }
-                .maxByOrNull { it.averageBitrate }
-                ?: audioCandidates.maxByOrNull { it.averageBitrate }
-            val audioUrl = bestAudio?.content
+            val audioTracks = audioCandidates
+                .groupBy { it.audioTrackId ?: it.audioLocale?.toString() ?: "default" }
+                .mapNotNull { (_, streams) -> streams.maxByOrNull { it.averageBitrate } }
+                .map { s ->
+                    val isOrig = s.audioTrackType == null || s.audioTrackType == AudioTrackType.ORIGINAL
+                    AudioTrackOption(label = audioLabel(s, isOrig), url = s.content!!, isOriginal = isOrig)
+                }
+                .sortedByDescending { it.isOriginal }
 
             Log.d(
                 "ZtubeService",
                 "getStreams $videoId — muxed=${muxed.size}, videoOnly=${videoOnly.size}, " +
-                    "audio=${info.audioStreams.size}, pickedTrack=${bestAudio?.audioTrackType}, " +
-                    "locale=${bestAudio?.audioLocale}, hasAudioUrl=${audioUrl != null}"
+                    "audioTracks=${audioTracks.size} ${audioTracks.map { it.label }}"
             )
             info.errors.forEachIndexed { i, err ->
                 Log.w("ZtubeService", "getStreams $videoId — extractorError[$i]: ${err.javaClass.simpleName}: ${err.message}")
@@ -120,7 +124,8 @@ class VideoRepository @Inject constructor(
                     byHeight[h] = QualityOption(s.resolution ?: "${h}p", h, s.content!!, needsAudio = false)
                 }
             }
-            if (audioUrl != null) {
+            // Video-only (HD) hanya kalau ada audio terpisah untuk digabung.
+            if (audioTracks.isNotEmpty()) {
                 for (s in videoOnly) {
                     val h = s.height
                     if (h > 0 && !byHeight.containsKey(h)) {
@@ -135,12 +140,19 @@ class VideoRepository @Inject constructor(
             VideoStreams(
                 title = info.name ?: "Video",
                 uploader = info.uploaderName ?: "Unknown",
-                audioUrl = audioUrl,
+                audioTracks = audioTracks,
                 qualities = qualities
             )
         } catch (e: Exception) {
             Log.e("ZtubeService", "getStreams GAGAL untuk videoId=$videoId", e)
             throw e
         }
+    }
+
+    private fun audioLabel(s: AudioStream, isOriginal: Boolean): String {
+        val name = s.audioTrackName
+            ?: s.audioLocale?.displayLanguage?.takeIf { it.isNotBlank() }
+            ?: if (isOriginal) "Asli" else "Audio"
+        return if (isOriginal && !name.contains("orig", ignoreCase = true)) "$name (asli)" else name
     }
 }
