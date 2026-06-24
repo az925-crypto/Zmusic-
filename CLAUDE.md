@@ -25,7 +25,7 @@ jadi **utamakan perubahan yang aman & terverifikasi** daripada eksperimen besar 
 | UI | Jetpack Compose + Material3 |
 | DI | Hilt 2.51 |
 | Player | Media3 / ExoPlayer 1.4.1 |
-| Sumber musik | NewPipeExtractor v0.26.2 (YouTube) |
+| Sumber musik | NewPipeExtractor v0.26.3 (YouTube) — lihat `NEWPIPE-EXTRACTOR.md` |
 | DB lokal | Room 2.6.1 |
 | HTTP | OkHttp 4.12.0 (satu `@Singleton` di `di/AppModule.kt`) |
 | Gambar | Coil 2.x (singleton di-set di `ZmusicApp`) |
@@ -107,10 +107,14 @@ Ada implementasi poToken lengkap (WebView BotGuard) di:
 `data/ZmusicPoTokenProvider.kt`, `data/potoken/PoTokenWebView.kt`, `JavaScriptUtil.kt`,
 `assets/po_token.html`. Didaftarkan di `ZmusicApp` via `YoutubeStreamExtractor.setPoTokenProvider(...)`.
 
-**Statusnya: terpasang tapi tidak terpakai.** Log membuktikan extractor v0.26.2 hanya memanggil
+**Statusnya: terpasang tapi tidak terpakai.** Log membuktikan extractor hanya memanggil
 `getAndroidClientPoToken` (return null), TIDAK pernah `getWebClientPoToken` (tempat WebView nyantol).
 Jadi mesin ini standby — baru relevan kalau upgrade NewPipeExtractor ke versi yang mengaktifkan
 jalur web client. `PoTokenResult` constructor = `(visitorData, playerToken, streamToken)`.
+
+> **Update v0.26.3:** workaround SABR internal (pindah player client otomatis) bikin audio-only
+> sering balik **tanpa** poToken. Mesin poToken tetap standby sebagai cadangan. Detail lengkap di
+> `NEWPIPE-EXTRACTOR.md` (referensi tunggal untuk Zmusic & Ztube).
 
 ---
 

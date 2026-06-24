@@ -83,9 +83,12 @@ class VideoRepository @Inject constructor(
             val yt = NewPipe.getService(ServiceList.YouTube.serviceId)
             val info = StreamInfo.getInfo(yt, "https://www.youtube.com/watch?v=$videoId")
 
-            val muxed = info.videoStreams.filter { it.content != null }
-            val videoOnly = info.videoOnlyStreams.filter { it.content != null }
-            val bestAudio = info.audioStreams.filter { it.content != null }
+            // Cek isUrl: hanya pakai stream progresif (URL siap putar). Stream
+            // DASH/HLS punya content = manifest (bukan URL) → ProgressiveMediaSource
+            // akan gagal. (Jebakan §6 referensi NewPipeExtractor.)
+            val muxed = info.videoStreams.filter { it.content != null && it.isUrl }
+            val videoOnly = info.videoOnlyStreams.filter { it.content != null && it.isUrl }
+            val bestAudio = info.audioStreams.filter { it.content != null && it.isUrl }
                 .maxByOrNull { it.averageBitrate }
             val audioUrl = bestAudio?.content
 
