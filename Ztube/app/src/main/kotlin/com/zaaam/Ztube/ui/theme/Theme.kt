@@ -5,21 +5,40 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
+// ── Dark Plum (acuan mockup) — netral/gelap, vibe video ─────────────────────
+val Bg0 = Color(0xFF0B0A0F)   // background utama
+val Bg1 = Color(0xFF141119)   // surface low
+val Bg2 = Color(0xFF1C1825)   // card
+val Bg3 = Color(0xFF272031)   // elevated / chip
+val LineColor = Color.White.copy(alpha = 0.06f)
+
+val TextPrimary = Color(0xFFF1EEF7)
+val TextMuted   = Color(0xFF948CA6)
+val TextFaint   = Color(0xFF5F5872)
+
+// ── Aksen VIOLET (selaras icon Ztube) ──────────────────────────────────────
+val Violet     = Color(0xFF9B6BFF)
+val VioletDeep = Color(0xFF7A4DDB)
+val VioletSoft = Color(0x249B6BFF)   // ~14% alpha
+
 private val ZtubeColors = darkColorScheme(
-    primary = Color(0xFFFF2D55),
+    primary = Violet,
     onPrimary = Color.White,
-    background = Color(0xFF0F0F0F),
-    onBackground = Color(0xFFF2F2F2),
-    surface = Color(0xFF1A1A1A),
-    onSurface = Color(0xFFF2F2F2),
-    surfaceVariant = Color(0xFF272727),
-    onSurfaceVariant = Color(0xFFAAAAAA)
+    secondary = VioletDeep,
+    background = Bg0,
+    onBackground = TextPrimary,
+    surface = Bg2,
+    onSurface = TextPrimary,
+    surfaceVariant = Bg3,
+    onSurfaceVariant = TextMuted,
+    outline = TextFaint
 )
 
 @Composable
 fun ZtubeTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = ZtubeColors,
+        typography = ZtubeTypography,
         content = content
     )
 }

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +42,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.zaaam.Ztube.service.PlaybackService
+import com.zaaam.Ztube.ui.theme.Bg0
+import com.zaaam.Ztube.ui.theme.TextFaint
+import com.zaaam.Ztube.ui.theme.Violet
+import com.zaaam.Ztube.ui.theme.VioletSoft
 import com.zaaam.Ztube.ui.home.HomeScreen
 import com.zaaam.Ztube.ui.home.HomeViewModel
 import com.zaaam.Ztube.ui.library.LibraryScreen
@@ -126,7 +131,7 @@ private fun ZtubeApp(
     Scaffold(
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar {
+                NavigationBar(containerColor = Bg0) {
                     tabs.forEach { tab ->
                         NavigationBarItem(
                             selected = currentRoute == tab.route,
@@ -138,7 +143,14 @@ private fun ZtubeApp(
                                 }
                             },
                             icon = { Icon(tab.icon, tab.label) },
-                            label = { Text(tab.label) }
+                            label = { Text(tab.label) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Violet,
+                                selectedTextColor = Violet,
+                                indicatorColor = VioletSoft,
+                                unselectedIconColor = TextFaint,
+                                unselectedTextColor = TextFaint
+                            )
                         )
                     }
                 }

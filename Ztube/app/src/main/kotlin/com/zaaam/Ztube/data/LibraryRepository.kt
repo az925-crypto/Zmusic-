@@ -17,6 +17,7 @@ class LibraryRepository @Inject constructor(
 ) {
     // ── Riwayat ─────────────────────────────────────────────────────────
     suspend fun recordWatch(video: Video) {
+        val count = (dao.getPlayCount(video.id) ?: 0) + 1
         dao.upsertHistory(
             WatchHistoryEntity(
                 videoId = video.id,
@@ -24,13 +25,18 @@ class LibraryRepository @Inject constructor(
                 uploader = video.uploader,
                 thumbnailUrl = video.thumbnailUrl,
                 durationSeconds = video.durationSeconds,
-                watchedAt = System.currentTimeMillis()
+                watchedAt = System.currentTimeMillis(),
+                playCount = count
             )
         )
     }
 
     fun history(limit: Int = 100): Flow<List<Video>> =
         dao.historyFlow(limit).map { list -> list.map { it.toVideo() } }
+
+    /** "Sering ditonton" — tracker lokal, urut paling sering dibuka. */
+    fun mostWatched(limit: Int = 20): Flow<List<Video>> =
+        dao.mostWatchedFlow(limit).map { list -> list.map { it.toVideo() } }
 
     suspend fun deleteHistory(videoId: String) = dao.deleteHistory(videoId)
     suspend fun clearHistory() = dao.clearHistory()

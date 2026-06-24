@@ -45,7 +45,9 @@ object AppModule {
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): ZtubeDatabase =
-        Room.databaseBuilder(context, ZtubeDatabase::class.java, "ztube.db").build()
+        Room.databaseBuilder(context, ZtubeDatabase::class.java, "ztube.db")
+            .fallbackToDestructiveMigration()   // data lokal = cache, aman reset saat skema berubah
+            .build()
 
     @Provides
     fun provideLibraryDao(db: ZtubeDatabase): LibraryDao = db.libraryDao()
