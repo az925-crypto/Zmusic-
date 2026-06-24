@@ -6,6 +6,7 @@ on:
     paths-ignore:
       - '**.md'
       - 'patches/**'
+      - 'Ztube/**'
   workflow_dispatch:
 
 jobs:
