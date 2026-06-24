@@ -13,7 +13,8 @@ data class WatchHistoryEntity(
     val uploader: String,
     val thumbnailUrl: String,
     val durationSeconds: Long,
-    val watchedAt: Long          // epoch millis, dipakai urut terbaru
+    val watchedAt: Long,         // epoch millis, dipakai urut terbaru
+    val playCount: Int = 1       // berapa kali dibuka — buat "Sering ditonton" (tracker lokal)
 )
 
 @Entity(tableName = "saved_video")
