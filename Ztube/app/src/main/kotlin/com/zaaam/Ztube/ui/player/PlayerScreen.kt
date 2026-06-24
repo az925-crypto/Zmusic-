@@ -1,6 +1,7 @@
 package com.zaaam.Ztube.ui.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,9 +12,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -21,8 +28,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -81,7 +92,7 @@ fun PlayerScreen(
             }
         }
 
-        // Info
+        // Info + pemilih kualitas
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
                 text = ui.title.ifEmpty { "Memuat…" },
@@ -90,12 +101,67 @@ fun PlayerScreen(
                 color = MaterialTheme.colorScheme.onBackground
             )
             Spacer(Modifier.size(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(ui.uploader, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (ui.quality.isNotEmpty()) {
-                    Spacer(Modifier.width(8.dp))
-                    Text("· ${ui.quality}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                }
+            Text(
+                text = ui.uploader,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            if (ui.qualities.isNotEmpty()) {
+                Spacer(Modifier.size(14.dp))
+                QualitySelector(
+                    current = ui.currentQuality,
+                    qualities = ui.qualities,
+                    onSelect = { viewModel.selectQuality(it) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QualitySelector(
+    current: String,
+    qualities: List<com.zaaam.Ztube.model.QualityOption>,
+    onSelect: (com.zaaam.Ztube.model.QualityOption) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Box {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable { expanded = true }
+                .padding(horizontal = 14.dp, vertical = 9.dp)
+        ) {
+            Icon(Icons.Default.HighQuality, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "Kualitas: $current",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Icon(Icons.Default.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        }
+
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            qualities.forEach { q ->
+                DropdownMenuItem(
+                    text = {
+                        Text(if (q.needsAudio) "${q.label}  (HD)" else q.label)
+                    },
+                    onClick = {
+                        onSelect(q)
+                        expanded = false
+                    },
+                    trailingIcon = {
+                        if (q.label == current) {
+                            Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                )
             }
         }
     }

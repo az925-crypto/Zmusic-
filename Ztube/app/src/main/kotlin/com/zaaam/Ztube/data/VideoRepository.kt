@@ -3,8 +3,9 @@ package com.zaaam.Ztube.data
 import android.app.Application
 import android.util.Log
 import com.zaaam.Ztube.ZtubeApp
-import com.zaaam.Ztube.model.StreamResult
+import com.zaaam.Ztube.model.QualityOption
 import com.zaaam.Ztube.model.Video
+import com.zaaam.Ztube.model.VideoStreams
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.NewPipe
@@ -68,43 +69,63 @@ class VideoRepository @Inject constructor(
         items.mapNotNull { it.toVideo() }.distinctBy { it.id }
     }
 
-    // ── Resolve stream URL untuk diputar ───────────────────────────────────
-    // Pakai MUXED stream (video+audio jadi satu) — paling reliable untuk
-    // progressive playback ExoPlayer.
-    //
-    // TODO kualitas tinggi (720p/1080p): YouTube memisah video-only & audio-only
-    //      (DASH). Untuk itu pakai info.dashMpdUrl + media3-exoplayer-dash, atau
-    //      gabungkan videoOnlyStreams + audioStreams via MergingMediaSource.
-    suspend fun getStream(videoId: String): StreamResult = withContext(Dispatchers.IO) {
+    // ── Resolve stream + daftar kualitas ───────────────────────────────────
+    // Gabungan dua sumber:
+    //   1. MUXED (videoStreams) — video+audio jadi satu, langsung putar (tanpa
+    //      gabung). Umumnya cuma sampai 360p/720p.
+    //   2. VIDEO-ONLY (videoOnlyStreams) — resolusi tinggi (1080p+) tapi tanpa
+    //      audio; di player digabung dgn audioUrl pakai MergingMediaSource.
+    // Video-only cuma ditawarkan kalau ada audio stream (tanpa audio, video-only
+    // = bisu). Tiap tinggi unik diambil sekali; muxed diprioritaskan (lebih simpel).
+    suspend fun getStreams(videoId: String): VideoStreams = withContext(Dispatchers.IO) {
         ensureNewPipeReady()
         try {
             val yt = NewPipe.getService(ServiceList.YouTube.serviceId)
             val info = StreamInfo.getInfo(yt, "https://www.youtube.com/watch?v=$videoId")
 
             val muxed = info.videoStreams.filter { it.content != null }
+            val videoOnly = info.videoOnlyStreams.filter { it.content != null }
+            val bestAudio = info.audioStreams.filter { it.content != null }
+                .maxByOrNull { it.averageBitrate }
+            val audioUrl = bestAudio?.content
+
             Log.d(
                 "ZtubeService",
-                "getStream $videoId — muxed=${muxed.size}, videoOnly=${info.videoOnlyStreams.size}, " +
-                    "audio=${info.audioStreams.size}, dash=${!info.dashMpdUrl.isNullOrEmpty()}"
+                "getStreams $videoId — muxed=${muxed.size}, videoOnly=${videoOnly.size}, " +
+                    "audio=${info.audioStreams.size}, hasAudioUrl=${audioUrl != null}"
             )
             info.errors.forEachIndexed { i, err ->
-                Log.w("ZtubeService", "getStream $videoId — extractorError[$i]: ${err.javaClass.simpleName}: ${err.message}")
+                Log.w("ZtubeService", "getStreams $videoId — extractorError[$i]: ${err.javaClass.simpleName}: ${err.message}")
             }
 
-            // Pilih muxed tertinggi sampai 720p (hemat kuota), fallback ke yang ada.
-            val best = muxed.filter { it.height in 1..720 }.maxByOrNull { it.height }
-                ?: muxed.maxByOrNull { it.height }
-                ?: muxed.firstOrNull()
-                ?: throw Exception("Tidak ada stream video tersedia untuk video ini")
+            // Map height -> opsi; muxed dimasukkan dulu (prioritas, tak perlu gabung).
+            val byHeight = linkedMapOf<Int, QualityOption>()
+            for (s in muxed) {
+                val h = s.height
+                if (h > 0 && !byHeight.containsKey(h)) {
+                    byHeight[h] = QualityOption(s.resolution ?: "${h}p", h, s.content!!, needsAudio = false)
+                }
+            }
+            if (audioUrl != null) {
+                for (s in videoOnly) {
+                    val h = s.height
+                    if (h > 0 && !byHeight.containsKey(h)) {
+                        byHeight[h] = QualityOption(s.resolution ?: "${h}p", h, s.content!!, needsAudio = true)
+                    }
+                }
+            }
 
-            StreamResult(
-                url = best.content!!,
+            val qualities = byHeight.values.sortedByDescending { it.height }
+            if (qualities.isEmpty()) throw Exception("Tidak ada stream video tersedia untuk video ini")
+
+            VideoStreams(
                 title = info.name ?: "Video",
                 uploader = info.uploaderName ?: "Unknown",
-                qualityLabel = best.resolution ?: "${best.height}p"
+                audioUrl = audioUrl,
+                qualities = qualities
             )
         } catch (e: Exception) {
-            Log.e("ZtubeService", "getStream GAGAL untuk videoId=$videoId", e)
+            Log.e("ZtubeService", "getStreams GAGAL untuk videoId=$videoId", e)
             throw e
         }
     }
