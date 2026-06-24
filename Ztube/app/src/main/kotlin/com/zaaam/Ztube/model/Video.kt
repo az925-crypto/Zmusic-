@@ -17,10 +17,17 @@ data class QualityOption(
     val needsAudio: Boolean   // true = stream video-only, harus digabung audio terpisah
 )
 
-/** Hasil resolve stream untuk satu video, termasuk daftar kualitas. */
+/** Satu track audio (bahasa) yang bisa dipilih — original atau dubbing. */
+data class AudioTrackOption(
+    val label: String,        // "English (original)", "Arab", dst
+    val url: String,
+    val isOriginal: Boolean
+)
+
+/** Hasil resolve stream untuk satu video. */
 data class VideoStreams(
     val title: String,
     val uploader: String,
-    val audioUrl: String?,              // audio terbaik, untuk digabung dgn video-only
-    val qualities: List<QualityOption>  // urut tinggi → rendah
+    val audioTracks: List<AudioTrackOption>,  // kosong kalau tak ada audio terpisah
+    val qualities: List<QualityOption>        // urut tinggi → rendah
 )

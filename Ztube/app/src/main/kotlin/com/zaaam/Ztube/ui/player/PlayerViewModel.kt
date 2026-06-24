@@ -12,6 +12,7 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.zaaam.Ztube.data.VideoRepository
+import com.zaaam.Ztube.model.AudioTrackOption
 import com.zaaam.Ztube.model.QualityOption
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +27,8 @@ data class PlayerUiState(
     val uploader: String = "",
     val currentQuality: String = "",
     val qualities: List<QualityOption> = emptyList(),
+    val currentAudio: String = "",
+    val audioTracks: List<AudioTrackOption> = emptyList(),
     val error: String? = null
 )
 
@@ -44,7 +47,11 @@ class PlayerViewModel @Inject constructor(
 
     private val videoId: String = savedStateHandle.get<String>("videoId").orEmpty()
     private val httpFactory = DefaultHttpDataSource.Factory()
-    private var audioUrl: String? = null
+
+    private var qualities = emptyList<QualityOption>()
+    private var audioTracks = emptyList<AudioTrackOption>()
+    private var currentQuality: QualityOption? = null
+    private var selectedAudio: AudioTrackOption? = null
 
     init { load() }
 
@@ -53,12 +60,13 @@ class PlayerViewModel @Inject constructor(
             _ui.value = PlayerUiState(loading = true)
             try {
                 val streams = repository.getStreams(videoId)
-                audioUrl = streams.audioUrl
-                val default = pickDefault(streams.qualities)
-                    ?: throw Exception("Tidak ada stream video tersedia")
+                qualities = streams.qualities
+                audioTracks = streams.audioTracks
+                selectedAudio = audioTracks.firstOrNull { it.isOriginal } ?: audioTracks.firstOrNull()
+                val default = pickDefault(qualities) ?: throw Exception("Tidak ada stream video tersedia")
+                currentQuality = default
 
-                player.setMediaSource(buildSource(default))
-                player.prepare()
+                switchTo(default)
                 player.playWhenReady = true
 
                 _ui.value = PlayerUiState(
@@ -66,7 +74,9 @@ class PlayerViewModel @Inject constructor(
                     title = streams.title,
                     uploader = streams.uploader,
                     currentQuality = default.label,
-                    qualities = streams.qualities
+                    qualities = qualities,
+                    currentAudio = selectedAudio?.label.orEmpty(),
+                    audioTracks = audioTracks
                 )
             } catch (e: Exception) {
                 _ui.value = PlayerUiState(loading = false, error = e.message ?: "Gagal memuat video")
@@ -74,27 +84,50 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    /** Ganti kualitas tanpa kehilangan posisi/status main. */
     fun selectQuality(q: QualityOption) {
-        if (q.label == _ui.value.currentQuality) return
+        if (q.label == currentQuality?.label) return
+        currentQuality = q
+        switchTo(q)
+        _ui.value = _ui.value.copy(currentQuality = q.label)
+    }
+
+    fun selectAudio(track: AudioTrackOption) {
+        selectedAudio = track
+        // Audio terpisah hanya kepakai di stream video-only (HD). Kalau lagi di
+        // muxed (audio embedded), pindah ke video-only terbaik biar bahasa pilihan
+        // beneran kedengeran.
+        val target = currentQuality?.takeIf { it.needsAudio }
+            ?: qualities.firstOrNull { it.needsAudio }
+            ?: currentQuality
+        if (target != null) {
+            currentQuality = target
+            switchTo(target)
+        }
+        _ui.value = _ui.value.copy(
+            currentAudio = track.label,
+            currentQuality = currentQuality?.label ?: _ui.value.currentQuality
+        )
+    }
+
+    // Set media source untuk quality, pertahankan posisi & status main.
+    private fun switchTo(q: QualityOption) {
         val position = player.currentPosition
         val wasPlaying = player.playWhenReady
         player.setMediaSource(buildSource(q))
         player.prepare()
         player.seekTo(position)
         player.playWhenReady = wasPlaying
-        _ui.value = _ui.value.copy(currentQuality = q.label)
     }
 
-    // Muxed → langsung. Video-only → gabung dgn audio terpisah (MergingMediaSource).
+    // Muxed → langsung. Video-only → gabung dgn audio terpilih (MergingMediaSource).
     private fun buildSource(q: QualityOption): MediaSource {
         val video = ProgressiveMediaSource.Factory(httpFactory)
             .createMediaSource(MediaItem.fromUri(q.videoUrl))
-        val a = audioUrl
-        return if (q.needsAudio && a != null) {
-            val audio = ProgressiveMediaSource.Factory(httpFactory)
-                .createMediaSource(MediaItem.fromUri(a))
-            MergingMediaSource(video, audio)
+        val audio = selectedAudio
+        return if (q.needsAudio && audio != null) {
+            val audioSource = ProgressiveMediaSource.Factory(httpFactory)
+                .createMediaSource(MediaItem.fromUri(audio.url))
+            MergingMediaSource(video, audioSource)
         } else {
             video
         }
