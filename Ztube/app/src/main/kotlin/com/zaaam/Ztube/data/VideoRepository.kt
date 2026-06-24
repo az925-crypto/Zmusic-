@@ -35,13 +35,40 @@ class VideoRepository @Inject constructor(
 
     private fun StreamInfoItem.toVideo(): Video? {
         val vid = extractVideoId(url) ?: return null
+        val avatar = try { uploaderAvatars.firstOrNull()?.url } catch (_: Exception) { null }
         return Video(
             id = vid,
             title = name ?: return null,
             uploader = uploaderName ?: "Unknown",
             thumbnailUrl = "https://img.youtube.com/vi/$vid/hqdefault.jpg",
-            durationSeconds = duration
+            durationSeconds = duration,
+            uploaderAvatarUrl = avatar?.takeIf { it.isNotBlank() },
+            viewCount = viewCount,
+            uploadedText = textualUploadDate
         )
+    }
+
+    // ── Feed Trending (biar Home nggak kosong, ala YouTube) ────────────────
+    suspend fun getTrending(): List<Video> = withContext(Dispatchers.IO) {
+        ensureNewPipeReady()
+        try {
+            val yt = NewPipe.getService(ServiceList.YouTube.serviceId)
+            val kioskList = yt.kioskList
+            val kioskId = if ("Trending" in kioskList.availableKiosks) "Trending" else kioskList.defaultKioskId
+            val extractor = kioskList.getExtractorById(kioskId, null)
+            extractor.fetchPage()
+            val items = extractor.initialPage.items
+                .filterIsInstance<StreamInfoItem>()
+                .mapNotNull { it.toVideo() }
+                .distinctBy { it.id }
+            if (items.isNotEmpty()) return@withContext items
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("ZtubeService", "getTrending gagal — fallback ke search", e)
+        }
+        // Fallback: search video populer biar Home tetap berisi.
+        try { search("trending hari ini") } catch (_: Exception) { emptyList() }
     }
 
     // ── Search (VIDEOS, bukan MUSIC_SONGS seperti Zmusic) ──────────────────

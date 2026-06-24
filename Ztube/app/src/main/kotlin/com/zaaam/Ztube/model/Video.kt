@@ -1,12 +1,15 @@
 package com.zaaam.Ztube.model
 
-/** Item video hasil pencarian. */
+/** Item video (hasil pencarian / feed / pustaka). */
 data class Video(
     val id: String,            // videoId YouTube (11 char)
     val title: String,
     val uploader: String,
     val thumbnailUrl: String,
-    val durationSeconds: Long
+    val durationSeconds: Long,
+    val uploaderAvatarUrl: String? = null,   // avatar channel (feed ala YouTube)
+    val viewCount: Long = -1,                // -1 = tak diketahui
+    val uploadedText: String? = null         // "3 hari lalu" dsb
 )
 
 /** Satu opsi kualitas yang bisa dipilih user. */

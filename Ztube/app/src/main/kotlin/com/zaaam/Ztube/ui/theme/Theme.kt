@@ -3,6 +3,7 @@ package com.zaaam.Ztube.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
 // ── Dark Plum (acuan mockup) — netral/gelap, vibe video ─────────────────────
@@ -16,10 +17,14 @@ val TextPrimary = Color(0xFFF1EEF7)
 val TextMuted   = Color(0xFF948CA6)
 val TextFaint   = Color(0xFF5F5872)
 
-// ── Aksen VIOLET (selaras icon Ztube) ──────────────────────────────────────
-val Violet     = Color(0xFF9B6BFF)
+// ── Aksen GRADIENT pink→violet (selaras icon Ztube) ────────────────────────
+val AccentPink = Color(0xFFFF3D8B)   // pink (atas icon)
+val Violet     = Color(0xFF9B6BFF)   // violet (bawah icon)
 val VioletDeep = Color(0xFF7A4DDB)
 val VioletSoft = Color(0x249B6BFF)   // ~14% alpha
+
+/** Gradient utama — dipakai brand, tombol, underline, progress. */
+val GradientAccent: Brush = Brush.linearGradient(listOf(AccentPink, Violet))
 
 private val ZtubeColors = darkColorScheme(
     primary = Violet,
