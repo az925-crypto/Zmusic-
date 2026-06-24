@@ -28,6 +28,7 @@ data class AudioTrackOption(
 data class VideoStreams(
     val title: String,
     val uploader: String,
+    val durationSeconds: Long,
     val audioTracks: List<AudioTrackOption>,  // kosong kalau tak ada audio terpisah
     val qualities: List<QualityOption>        // urut tinggi → rendah
 )

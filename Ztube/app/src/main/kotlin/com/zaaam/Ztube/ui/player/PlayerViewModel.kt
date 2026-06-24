@@ -11,9 +11,12 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import com.zaaam.Ztube.data.LibraryRepository
 import com.zaaam.Ztube.data.VideoRepository
+import com.zaaam.Ztube.data.local.PlaylistEntity
 import com.zaaam.Ztube.model.AudioTrackOption
 import com.zaaam.Ztube.model.QualityOption
+import com.zaaam.Ztube.model.Video
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +32,8 @@ data class PlayerUiState(
     val qualities: List<QualityOption> = emptyList(),
     val currentAudio: String = "",
     val audioTracks: List<AudioTrackOption> = emptyList(),
+    val isSaved: Boolean = false,
+    val playlists: List<PlaylistEntity> = emptyList(),
     val error: String? = null
 )
 
@@ -37,6 +42,7 @@ data class PlayerUiState(
 class PlayerViewModel @Inject constructor(
     application: Application,
     private val repository: VideoRepository,
+    private val library: LibraryRepository,
     savedStateHandle: SavedStateHandle
 ) : AndroidViewModel(application) {
 
@@ -52,12 +58,26 @@ class PlayerViewModel @Inject constructor(
     private var audioTracks = emptyList<AudioTrackOption>()
     private var currentQuality: QualityOption? = null
     private var selectedAudio: AudioTrackOption? = null
+    private var currentVideo: Video? = null
 
-    init { load() }
+    init {
+        load()
+        // Status bookmark & daftar playlist reaktif.
+        viewModelScope.launch {
+            library.isSaved(videoId).collect { saved ->
+                _ui.value = _ui.value.copy(isSaved = saved)
+            }
+        }
+        viewModelScope.launch {
+            library.playlists().collect { pls ->
+                _ui.value = _ui.value.copy(playlists = pls)
+            }
+        }
+    }
 
     fun load() {
         viewModelScope.launch {
-            _ui.value = PlayerUiState(loading = true)
+            _ui.value = _ui.value.copy(loading = true, error = null)
             try {
                 val streams = repository.getStreams(videoId)
                 qualities = streams.qualities
@@ -65,11 +85,19 @@ class PlayerViewModel @Inject constructor(
                 selectedAudio = audioTracks.firstOrNull { it.isOriginal } ?: audioTracks.firstOrNull()
                 val default = pickDefault(qualities) ?: throw Exception("Tidak ada stream video tersedia")
                 currentQuality = default
+                currentVideo = Video(
+                    id = videoId,
+                    title = streams.title,
+                    uploader = streams.uploader,
+                    thumbnailUrl = "https://img.youtube.com/vi/$videoId/hqdefault.jpg",
+                    durationSeconds = streams.durationSeconds
+                )
 
                 switchTo(default)
                 player.playWhenReady = true
+                currentVideo?.let { library.recordWatch(it) }
 
-                _ui.value = PlayerUiState(
+                _ui.value = _ui.value.copy(
                     loading = false,
                     title = streams.title,
                     uploader = streams.uploader,
@@ -79,7 +107,7 @@ class PlayerViewModel @Inject constructor(
                     audioTracks = audioTracks
                 )
             } catch (e: Exception) {
-                _ui.value = PlayerUiState(loading = false, error = e.message ?: "Gagal memuat video")
+                _ui.value = _ui.value.copy(loading = false, error = e.message ?: "Gagal memuat video")
             }
         }
     }
@@ -93,9 +121,6 @@ class PlayerViewModel @Inject constructor(
 
     fun selectAudio(track: AudioTrackOption) {
         selectedAudio = track
-        // Audio terpisah hanya kepakai di stream video-only (HD). Kalau lagi di
-        // muxed (audio embedded), pindah ke video-only terbaik biar bahasa pilihan
-        // beneran kedengeran.
         val target = currentQuality?.takeIf { it.needsAudio }
             ?: qualities.firstOrNull { it.needsAudio }
             ?: currentQuality
@@ -109,7 +134,26 @@ class PlayerViewModel @Inject constructor(
         )
     }
 
-    // Set media source untuk quality, pertahankan posisi & status main.
+    fun toggleSave() {
+        val video = currentVideo ?: return
+        viewModelScope.launch {
+            if (_ui.value.isSaved) library.unsave(video.id) else library.save(video)
+        }
+    }
+
+    fun addToPlaylist(playlistId: Long) {
+        val video = currentVideo ?: return
+        viewModelScope.launch { library.addToPlaylist(playlistId, video) }
+    }
+
+    fun createPlaylistAndAdd(name: String) {
+        val video = currentVideo ?: return
+        viewModelScope.launch {
+            val id = library.createPlaylist(name)
+            library.addToPlaylist(id, video)
+        }
+    }
+
     private fun switchTo(q: QualityOption) {
         val position = player.currentPosition
         val wasPlaying = player.playWhenReady
@@ -119,7 +163,6 @@ class PlayerViewModel @Inject constructor(
         player.playWhenReady = wasPlaying
     }
 
-    // Muxed → langsung. Video-only → gabung dgn audio terpilih (MergingMediaSource).
     private fun buildSource(q: QualityOption): MediaSource {
         val video = ProgressiveMediaSource.Factory(httpFactory)
             .createMediaSource(MediaItem.fromUri(q.videoUrl))
@@ -133,7 +176,6 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    // Default: muxed terbaik ≤720p (reliable, ada audio), lalu muxed apa pun, lalu apa pun.
     private fun pickDefault(qualities: List<QualityOption>): QualityOption? =
         qualities.firstOrNull { !it.needsAudio && it.height <= 720 }
             ?: qualities.firstOrNull { !it.needsAudio }

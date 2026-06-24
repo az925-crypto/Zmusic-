@@ -20,19 +20,26 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -78,6 +85,16 @@ fun PlayerScreen(
     val activity = remember(context) { context.findActivity() }
 
     var isFullscreen by remember { mutableStateOf(false) }
+    var showPlaylistDialog by remember { mutableStateOf(false) }
+
+    if (showPlaylistDialog) {
+        PlaylistDialog(
+            playlists = ui.playlists.map { it.id to it.name },
+            onPick = { viewModel.addToPlaylist(it); showPlaylistDialog = false },
+            onCreate = { viewModel.createPlaylistAndAdd(it); showPlaylistDialog = false },
+            onDismiss = { showPlaylistDialog = false }
+        )
+    }
 
     // Satu PlayerView dipakai ulang (tidak di-recreate saat toggle fullscreen).
     val playerView = remember {
@@ -188,6 +205,16 @@ fun PlayerScreen(
                         )
                     }
                     Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { viewModel.toggleSave() }) {
+                        Icon(
+                            if (ui.isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                            "Simpan",
+                            tint = if (ui.isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                    IconButton(onClick = { showPlaylistDialog = true }) {
+                        Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Tambah ke playlist", tint = MaterialTheme.colorScheme.onBackground)
+                    }
                     IconButton(onClick = { isFullscreen = true }) {
                         Icon(Icons.Default.Fullscreen, "Layar penuh", tint = MaterialTheme.colorScheme.onBackground)
                     }
@@ -239,4 +266,47 @@ private fun PickerChip(
             }
         }
     }
+}
+
+@Composable
+private fun PlaylistDialog(
+    playlists: List<Pair<Long, String>>,
+    onPick: (Long) -> Unit,
+    onCreate: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var newName by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Tambah ke playlist") },
+        text = {
+            Column {
+                playlists.forEach { (id, name) ->
+                    Text(
+                        text = name,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onPick(id) }
+                            .padding(vertical = 12.dp)
+                    )
+                }
+                if (playlists.isNotEmpty()) HorizontalDivider()
+                Spacer(Modifier.size(8.dp))
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    label = { Text("Playlist baru") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onCreate(newName.trim()) }, enabled = newName.isNotBlank()) {
+                Text("Buat & tambah")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Tutup") } }
+    )
 }
