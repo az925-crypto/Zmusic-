@@ -80,7 +80,7 @@ fun LibraryScreen(
                             .fillMaxWidth()
                             .height(2.dp)
                             .clip(RoundedCornerShape(2.dp))
-                            .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                            .then(if (selected) Modifier.background(com.zaaam.Ztube.ui.theme.GradientAccent) else Modifier)
                     )
                 }
             }

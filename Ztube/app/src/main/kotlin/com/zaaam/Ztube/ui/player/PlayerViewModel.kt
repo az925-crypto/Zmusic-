@@ -27,8 +27,14 @@ import javax.inject.Inject
 
 data class PlayerUiState(
     val loading: Boolean = true,
+    val videoId: String = "",
     val title: String = "",
     val uploader: String = "",
+    val uploaderAvatarUrl: String? = null,
+    val viewCount: Long = -1,
+    val uploadedText: String? = null,
+    val subscriberCount: Long = -1,
+    val related: List<com.zaaam.Ztube.model.Video> = emptyList(),
     val currentQuality: String = "",
     val qualities: List<QualityOption> = emptyList(),
     val currentAudio: String = "",
@@ -113,8 +119,14 @@ class PlayerViewModel @Inject constructor(
 
                 _ui.value = _ui.value.copy(
                     loading = false,
+                    videoId = videoId,
                     title = streams.title,
                     uploader = streams.uploader,
+                    uploaderAvatarUrl = streams.uploaderAvatarUrl,
+                    viewCount = streams.viewCount,
+                    uploadedText = streams.uploadedText,
+                    subscriberCount = streams.subscriberCount,
+                    related = streams.related,
                     currentQuality = currentQuality?.label.orEmpty(),
                     qualities = qualities,
                     currentAudio = selectedAudio?.label.orEmpty(),

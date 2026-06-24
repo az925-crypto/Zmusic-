@@ -34,9 +34,9 @@ fun VideoItem(video: Video, onClick: () -> Unit) {
     ) {
         Box(
             modifier = Modifier
-                .width(150.dp)
+                .width(148.dp)
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(11.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
             AsyncImage(
@@ -52,35 +52,48 @@ fun VideoItem(video: Video, onClick: () -> Unit) {
                     color = androidx.compose.ui.graphics.Color.White,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(4.dp)
+                        .padding(5.dp)
                         .clip(RoundedCornerShape(4.dp))
-                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.75f))
-                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.82f))
+                        .padding(horizontal = 5.dp, vertical = 1.dp)
                 )
             }
         }
 
         Spacer(Modifier.width(12.dp))
 
-        Column(modifier = Modifier.padding(top = 2.dp)) {
+        Column(modifier = Modifier.padding(top = 1.dp)) {
             Text(
                 text = video.title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.padding(top = 4.dp))
             Text(
-                text = video.uploader,
+                text = rowMeta(video),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = com.zaaam.Ztube.ui.theme.TextFaint,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
     }
+}
+
+private fun rowMeta(v: Video): String {
+    val parts = mutableListOf(v.uploader)
+    if (v.viewCount >= 0) {
+        val views = when {
+            v.viewCount >= 1_000_000_000 -> "%.1f M".format(v.viewCount / 1_000_000_000.0)
+            v.viewCount >= 1_000_000 -> "${v.viewCount / 1_000_000} jt"
+            v.viewCount >= 1_000 -> "${v.viewCount / 1_000} rb"
+            else -> "${v.viewCount}"
+        }
+        parts.add("$views x")
+    }
+    return parts.joinToString(" · ")
 }
 
 private fun formatDuration(totalSeconds: Long): String {
