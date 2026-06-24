@@ -13,6 +13,7 @@ import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
+import org.schabi.newpipe.extractor.stream.AudioTrackType
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import javax.inject.Inject
@@ -88,14 +89,24 @@ class VideoRepository @Inject constructor(
             // akan gagal. (Jebakan §6 referensi NewPipeExtractor.)
             val muxed = info.videoStreams.filter { it.content != null && it.isUrl }
             val videoOnly = info.videoOnlyStreams.filter { it.content != null && it.isUrl }
-            val bestAudio = info.audioStreams.filter { it.content != null && it.isUrl }
+
+            // Pilih audio untuk digabung dgn video-only (mode HD). PENTING: utamakan
+            // track ORIGINAL — YouTube sering punya banyak track audio (dubbing Arab/
+            // Hindi/dll). Tanpa filter ini, audio bitrate-tertinggi bisa jatuh ke
+            // track dubbing → video jadi "bahasa Arab". (NewPipe v0.26.3 deteksi tipe
+            // track via xTags, #1504.) audioTrackType null = anggap original.
+            val audioCandidates = info.audioStreams.filter { it.content != null && it.isUrl }
+            val bestAudio = audioCandidates
+                .filter { it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL }
                 .maxByOrNull { it.averageBitrate }
+                ?: audioCandidates.maxByOrNull { it.averageBitrate }
             val audioUrl = bestAudio?.content
 
             Log.d(
                 "ZtubeService",
                 "getStreams $videoId — muxed=${muxed.size}, videoOnly=${videoOnly.size}, " +
-                    "audio=${info.audioStreams.size}, hasAudioUrl=${audioUrl != null}"
+                    "audio=${info.audioStreams.size}, pickedTrack=${bestAudio?.audioTrackType}, " +
+                    "locale=${bestAudio?.audioLocale}, hasAudioUrl=${audioUrl != null}"
             )
             info.errors.forEachIndexed { i, err ->
                 Log.w("ZtubeService", "getStreams $videoId — extractorError[$i]: ${err.javaClass.simpleName}: ${err.message}")
