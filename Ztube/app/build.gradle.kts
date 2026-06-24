@@ -15,8 +15,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // Konvensi: versionName X.Y.Z -> versionCode XYZ
-        versionCode = 130
-        versionName = "1.3.0"
+        versionCode = 140
+        versionName = "1.4.0"
     }
 
     buildTypes {
@@ -54,9 +54,10 @@ android {
 dependencies {
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 
-    // Media3 / ExoPlayer + PlayerView (video AKTIF)
+    // Media3 / ExoPlayer + PlayerView (video AKTIF) + Session (background play)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
+    implementation(libs.media3.session)
 
     // Hilt
     implementation(libs.hilt.android)

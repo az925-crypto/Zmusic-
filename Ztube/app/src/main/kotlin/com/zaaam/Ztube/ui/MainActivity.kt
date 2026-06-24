@@ -1,6 +1,10 @@
 package com.zaaam.Ztube.ui
 
+import android.app.PictureInPictureParams
+import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
+import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -19,10 +23,16 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -30,6 +40,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.zaaam.Ztube.service.PlaybackService
 import com.zaaam.Ztube.ui.home.HomeScreen
 import com.zaaam.Ztube.ui.home.HomeViewModel
 import com.zaaam.Ztube.ui.library.LibraryScreen
@@ -42,15 +53,54 @@ import com.zaaam.Ztube.ui.search.SearchScreen
 import com.zaaam.Ztube.ui.search.SearchViewModel
 import com.zaaam.Ztube.ui.theme.ZtubeTheme
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
+/** true saat app sedang dalam mode Picture-in-Picture (buat sembunyikan chrome). */
+val LocalIsInPip = compositionLocalOf { false }
+
+@OptIn(UnstableApi::class)
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject lateinit var player: ExoPlayer
+
+    private var isInPip by mutableStateOf(false)
+    private var playerActive = false   // true saat layar Player tampil
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Hidupkan service playback (membungkus player singleton → notifikasi +
+        // background play). Aman dipanggil saat app foreground.
+        startService(Intent(this, PlaybackService::class.java))
         enableEdgeToEdge()
         setContent {
-            ZtubeTheme { ZtubeApp() }
+            CompositionLocalProvider(LocalIsInPip provides isInPip) {
+                ZtubeTheme {
+                    ZtubeApp(
+                        onEnterPip = { enterPip() },
+                        onPlayerActiveChange = { playerActive = it }
+                    )
+                }
+            }
         }
+    }
+
+    // Pindah app / tekan home saat lagi nonton & main → masuk PiP otomatis.
+    override fun onUserLeaveHint() {
+        if (playerActive && player.isPlaying) enterPip()
+        super.onUserLeaveHint()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        isInPip = isInPictureInPictureMode
+    }
+
+    private fun enterPip() {
+        val params = PictureInPictureParams.Builder()
+            .setAspectRatio(Rational(16, 9))
+            .build()
+        enterPictureInPictureMode(params)
     }
 }
 
@@ -63,11 +113,15 @@ private val tabs = listOf(
 )
 
 @Composable
-private fun ZtubeApp() {
+private fun ZtubeApp(
+    onEnterPip: () -> Unit,
+    onPlayerActiveChange: (Boolean) -> Unit
+) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val showBottomBar = currentRoute in tabs.map { it.route }
+    val inPip = LocalIsInPip.current
+    val showBottomBar = currentRoute in tabs.map { it.route } && !inPip
 
     Scaffold(
         bottomBar = {
@@ -142,7 +196,12 @@ private fun ZtubeApp() {
                 arguments = listOf(navArgument("videoId") { type = NavType.StringType })
             ) {
                 val vm: PlayerViewModel = hiltViewModel()
-                PlayerScreen(viewModel = vm, onBack = { navController.popBackStack() })
+                PlayerScreen(
+                    viewModel = vm,
+                    onBack = { navController.popBackStack() },
+                    onEnterPip = onEnterPip,
+                    onPlayerActiveChange = onPlayerActiveChange
+                )
             }
         }
     }

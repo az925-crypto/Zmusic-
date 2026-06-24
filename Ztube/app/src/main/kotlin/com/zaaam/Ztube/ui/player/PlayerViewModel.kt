@@ -43,10 +43,9 @@ class PlayerViewModel @Inject constructor(
     application: Application,
     private val repository: VideoRepository,
     private val library: LibraryRepository,
+    val player: ExoPlayer,
     savedStateHandle: SavedStateHandle
 ) : AndroidViewModel(application) {
-
-    val player: ExoPlayer = ExoPlayer.Builder(application).build()
 
     private val _ui = MutableStateFlow(PlayerUiState())
     val ui: StateFlow<PlayerUiState> = _ui.asStateFlow()
@@ -181,8 +180,7 @@ class PlayerViewModel @Inject constructor(
             ?: qualities.firstOrNull { !it.needsAudio }
             ?: qualities.firstOrNull()
 
-    override fun onCleared() {
-        player.release()
-        super.onCleared()
-    }
+    // CATATAN: player TIDAK di-release di sini — singleton, dipakai bersama
+    // PlaybackService biar audio lanjut di background. Berhenti via notifikasi
+    // media atau saat app di-swipe dari recent (lihat PlaybackService).
 }
