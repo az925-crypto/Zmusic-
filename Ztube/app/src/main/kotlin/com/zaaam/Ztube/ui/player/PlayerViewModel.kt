@@ -12,6 +12,7 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.zaaam.Ztube.data.LibraryRepository
+import com.zaaam.Ztube.data.NowPlaying
 import com.zaaam.Ztube.data.VideoRepository
 import com.zaaam.Ztube.data.local.PlaylistEntity
 import com.zaaam.Ztube.model.AudioTrackOption
@@ -43,6 +44,7 @@ class PlayerViewModel @Inject constructor(
     application: Application,
     private val repository: VideoRepository,
     private val library: LibraryRepository,
+    private val nowPlaying: NowPlaying,
     val player: ExoPlayer,
     savedStateHandle: SavedStateHandle
 ) : AndroidViewModel(application) {
@@ -78,12 +80,12 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             _ui.value = _ui.value.copy(loading = true, error = null)
             try {
+                // Buka ulang video yg sama (mis. dari mini-player)? Jangan reset player.
+                val sameVideo = nowPlaying.loadedVideoId == videoId && player.currentMediaItem != null
                 val streams = repository.getStreams(videoId)
                 qualities = streams.qualities
                 audioTracks = streams.audioTracks
-                selectedAudio = audioTracks.firstOrNull { it.isOriginal } ?: audioTracks.firstOrNull()
                 val default = pickDefault(qualities) ?: throw Exception("Tidak ada stream video tersedia")
-                currentQuality = default
                 currentVideo = Video(
                     id = videoId,
                     title = streams.title,
@@ -92,15 +94,28 @@ class PlayerViewModel @Inject constructor(
                     durationSeconds = streams.durationSeconds
                 )
 
-                switchTo(default)
-                player.playWhenReady = true
-                currentVideo?.let { library.recordWatch(it) }
+                if (sameVideo) {
+                    // Pertahankan posisi & status main; restore pilihan terakhir.
+                    currentQuality = qualities.firstOrNull { it.label == nowPlaying.qualityLabel } ?: default
+                    selectedAudio = audioTracks.firstOrNull { it.label == nowPlaying.audioLabel }
+                        ?: audioTracks.firstOrNull { it.isOriginal } ?: audioTracks.firstOrNull()
+                } else {
+                    selectedAudio = audioTracks.firstOrNull { it.isOriginal } ?: audioTracks.firstOrNull()
+                    currentQuality = default
+                    switchTo(default)
+                    player.playWhenReady = true
+                    currentVideo?.let { library.recordWatch(it) }
+                }
+
+                currentVideo?.let { nowPlaying.set(it) }
+                nowPlaying.qualityLabel = currentQuality?.label.orEmpty()
+                nowPlaying.audioLabel = selectedAudio?.label.orEmpty()
 
                 _ui.value = _ui.value.copy(
                     loading = false,
                     title = streams.title,
                     uploader = streams.uploader,
-                    currentQuality = default.label,
+                    currentQuality = currentQuality?.label.orEmpty(),
                     qualities = qualities,
                     currentAudio = selectedAudio?.label.orEmpty(),
                     audioTracks = audioTracks
@@ -115,6 +130,7 @@ class PlayerViewModel @Inject constructor(
         if (q.label == currentQuality?.label) return
         currentQuality = q
         switchTo(q)
+        nowPlaying.qualityLabel = q.label
         _ui.value = _ui.value.copy(currentQuality = q.label)
     }
 
@@ -127,6 +143,8 @@ class PlayerViewModel @Inject constructor(
             currentQuality = target
             switchTo(target)
         }
+        nowPlaying.audioLabel = track.label
+        nowPlaying.qualityLabel = currentQuality?.label.orEmpty()
         _ui.value = _ui.value.copy(
             currentAudio = track.label,
             currentQuality = currentQuality?.label ?: _ui.value.currentQuality
