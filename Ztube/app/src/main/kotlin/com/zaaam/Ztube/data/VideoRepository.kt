@@ -164,12 +164,22 @@ class VideoRepository @Inject constructor(
             val qualities = byHeight.values.sortedByDescending { it.height }
             if (qualities.isEmpty()) throw Exception("Tidak ada stream video tersedia untuk video ini")
 
+            val avatar = try { info.uploaderAvatars.firstOrNull()?.url } catch (_: Exception) { null }
+            val related = try {
+                info.relatedItems.filterIsInstance<StreamInfoItem>().mapNotNull { it.toVideo() }.distinctBy { it.id }.take(15)
+            } catch (_: Exception) { emptyList() }
+
             VideoStreams(
                 title = info.name ?: "Video",
                 uploader = info.uploaderName ?: "Unknown",
                 durationSeconds = info.duration,
                 audioTracks = audioTracks,
-                qualities = qualities
+                qualities = qualities,
+                viewCount = info.viewCount,
+                uploadedText = info.textualUploadDate,
+                uploaderAvatarUrl = avatar?.takeIf { it.isNotBlank() },
+                subscriberCount = info.uploaderSubscriberCount,
+                related = related
             )
         } catch (e: Exception) {
             Log.e("ZtubeService", "getStreams GAGAL untuk videoId=$videoId", e)

@@ -240,7 +240,8 @@ private fun ZtubeApp(
                     viewModel = vm,
                     onBack = { navController.popBackStack() },
                     onEnterPip = onEnterPip,
-                    onPlayerActiveChange = onPlayerActiveChange
+                    onPlayerActiveChange = onPlayerActiveChange,
+                    onVideoClick = { navController.navigate("player/$it") }
                 )
             }
         }

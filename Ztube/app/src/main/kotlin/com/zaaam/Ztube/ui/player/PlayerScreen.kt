@@ -4,9 +4,12 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,9 +17,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -25,10 +33,12 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,9 +63,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
@@ -63,9 +75,13 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
+import coil.compose.AsyncImage
 import com.zaaam.Ztube.model.AudioTrackOption
 import com.zaaam.Ztube.model.QualityOption
 import com.zaaam.Ztube.ui.LocalIsInPip
+import com.zaaam.Ztube.ui.components.VideoItem
+import com.zaaam.Ztube.ui.theme.GradientAccent
+import com.zaaam.Ztube.ui.theme.TextFaint
 
 private fun Context.findActivity(): Activity? {
     var ctx = this
@@ -82,7 +98,8 @@ fun PlayerScreen(
     viewModel: PlayerViewModel,
     onBack: () -> Unit,
     onEnterPip: () -> Unit = {},
-    onPlayerActiveChange: (Boolean) -> Unit = {}
+    onPlayerActiveChange: (Boolean) -> Unit = {},
+    onVideoClick: (String) -> Unit = {}
 ) {
     val ui by viewModel.ui.collectAsState()
     val context = LocalContext.current
@@ -191,58 +208,146 @@ fun PlayerScreen(
         }
 
         if (!hideChrome) {
-            Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp)) {
-                Text(
-                    text = ui.title.ifEmpty { "Memuat…" },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Spacer(Modifier.size(4.dp))
-                Text(ui.uploader, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-                Spacer(Modifier.size(16.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (ui.qualities.isNotEmpty()) {
-                        PickerChip(
-                            icon = Icons.Default.HighQuality,
-                            text = ui.currentQuality,
-                            items = ui.qualities.map { it.label to (it.needsAudio) },
-                            onSelectIndex = { viewModel.selectQuality(ui.qualities[it]) },
-                            selectedLabel = ui.currentQuality
+            LazyColumn(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                // Judul + meta (views · waktu)
+                item {
+                    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
+                        Text(
+                            ui.title.ifEmpty { "Memuat…" },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onBackground
                         )
-                    }
-                    if (ui.audioTracks.size > 1) {
-                        Spacer(Modifier.width(10.dp))
-                        PickerChip(
-                            icon = Icons.Default.Translate,
-                            text = ui.currentAudio,
-                            items = ui.audioTracks.map { it.label to false },
-                            onSelectIndex = { viewModel.selectAudio(ui.audioTracks[it]) },
-                            selectedLabel = ui.currentAudio
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    IconButton(onClick = { viewModel.toggleSave() }) {
-                        Icon(
-                            if (ui.isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                            "Simpan",
-                            tint = if (ui.isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-                    IconButton(onClick = { showPlaylistDialog = true }) {
-                        Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Tambah ke playlist", tint = MaterialTheme.colorScheme.onBackground)
-                    }
-                    IconButton(onClick = onEnterPip) {
-                        Icon(Icons.Default.PictureInPictureAlt, "Layar mengambang", tint = MaterialTheme.colorScheme.onBackground)
-                    }
-                    IconButton(onClick = { isFullscreen = true }) {
-                        Icon(Icons.Default.Fullscreen, "Layar penuh", tint = MaterialTheme.colorScheme.onBackground)
+                        Spacer(Modifier.height(5.dp))
+                        Text(watchMeta(ui.viewCount, ui.uploadedText), style = MaterialTheme.typography.bodySmall, color = TextFaint)
                     }
                 }
+                // Chip kualitas + audio
+                if (ui.qualities.isNotEmpty() || ui.audioTracks.size > 1) {
+                    item {
+                        Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (ui.qualities.isNotEmpty()) {
+                                PickerChip(Icons.Default.HighQuality, ui.currentQuality, ui.qualities.map { it.label to it.needsAudio }, ui.currentQuality) { viewModel.selectQuality(ui.qualities[it]) }
+                            }
+                            if (ui.audioTracks.size > 1) {
+                                Spacer(Modifier.width(10.dp))
+                                PickerChip(Icons.Default.Translate, ui.currentAudio, ui.audioTracks.map { it.label to false }, ui.currentAudio) { viewModel.selectAudio(ui.audioTracks[it]) }
+                            }
+                        }
+                    }
+                }
+                // Channel row + Subscribe
+                item { ChannelRow(ui.uploader, ui.uploaderAvatarUrl, ui.subscriberCount, context) }
+                // Action pills
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ActionPill(if (ui.isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, if (ui.isSaved) "Tersimpan" else "Simpan", ui.isSaved) { viewModel.toggleSave() }
+                        ActionPill(Icons.Default.Share, "Bagikan") { shareVideo(context, ui.videoId, ui.title) }
+                        ActionPill(Icons.AutoMirrored.Filled.PlaylistAdd, "Playlist") { showPlaylistDialog = true }
+                        ActionPill(Icons.Default.Download, "Unduh") { Toast.makeText(context, "Unduh offline segera hadir", Toast.LENGTH_SHORT).show() }
+                        ActionPill(Icons.Default.PictureInPictureAlt, "Mini") { onEnterPip() }
+                        ActionPill(Icons.Default.Fullscreen, "Penuh") { isFullscreen = true }
+                    }
+                }
+                // Selanjutnya (video terkait)
+                if (ui.related.isNotEmpty()) {
+                    item {
+                        Text(
+                            "Selanjutnya",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp)
+                        )
+                    }
+                    items(ui.related, key = { it.id }) { rv ->
+                        VideoItem(rv) { onVideoClick(rv.id) }
+                    }
+                }
+                item { Spacer(Modifier.height(24.dp)) }
             }
         }
     }
+}
+
+@Composable
+private fun ChannelRow(uploader: String, avatarUrl: String?, subs: Long, context: android.content.Context) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        if (avatarUrl != null) {
+            AsyncImage(avatarUrl, uploader, contentScale = ContentScale.Crop, modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant))
+        } else {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(GradientAccent))
+        }
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f)) {
+            Text(uploader, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val sub = formatSubs(subs)
+            if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = TextFaint)
+        }
+        Box(
+            Modifier.clip(RoundedCornerShape(999.dp)).background(GradientAccent)
+                .clickable { Toast.makeText(context, "Channel belum tersedia (tanpa akun)", Toast.LENGTH_SHORT).show() }
+                .padding(horizontal = 18.dp, vertical = 9.dp)
+        ) { Text("Subscribe", color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold) }
+    }
+}
+
+@Composable
+private fun ActionPill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean = false, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp)
+    ) {
+        Icon(icon, null, tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(7.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground)
+    }
+}
+
+private fun shareVideo(context: android.content.Context, videoId: String, title: String) {
+    if (videoId.isBlank()) return
+    val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(android.content.Intent.EXTRA_TEXT, "$title\nhttps://youtu.be/$videoId")
+    }
+    context.startActivity(android.content.Intent.createChooser(intent, "Bagikan via"))
+}
+
+private fun watchMeta(viewCount: Long, uploaded: String?): String {
+    val parts = mutableListOf<String>()
+    if (viewCount >= 0) {
+        val v = when {
+            viewCount >= 1_000_000_000 -> "%.1f M".format(viewCount / 1_000_000_000.0)
+            viewCount >= 1_000_000 -> "${viewCount / 1_000_000} jt"
+            viewCount >= 1_000 -> "${viewCount / 1_000} rb"
+            else -> "$viewCount"
+        }
+        parts.add("$v x ditonton")
+    }
+    uploaded?.takeIf { it.isNotBlank() }?.let { parts.add(it) }
+    return if (parts.isEmpty()) "" else parts.joinToString(" · ")
+}
+
+private fun formatSubs(n: Long): String? {
+    if (n < 0) return null
+    val v = when {
+        n >= 1_000_000_000 -> "%.1f M".format(n / 1_000_000_000.0)
+        n >= 1_000_000 -> "${n / 1_000_000} jt"
+        n >= 1_000 -> "${n / 1_000} rb"
+        else -> "$n"
+    }
+    return "$v subscriber"
 }
 
 @Composable

@@ -33,5 +33,10 @@ data class VideoStreams(
     val uploader: String,
     val durationSeconds: Long,
     val audioTracks: List<AudioTrackOption>,  // kosong kalau tak ada audio terpisah
-    val qualities: List<QualityOption>        // urut tinggi → rendah
+    val qualities: List<QualityOption>,       // urut tinggi → rendah
+    val viewCount: Long = -1,
+    val uploadedText: String? = null,
+    val uploaderAvatarUrl: String? = null,
+    val subscriberCount: Long = -1,
+    val related: List<Video> = emptyList()    // "Selanjutnya"
 )
