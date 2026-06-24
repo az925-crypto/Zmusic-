@@ -1,0 +1,96 @@
+package com.zaaam.Ztube.data
+
+import com.zaaam.Ztube.data.local.LibraryDao
+import com.zaaam.Ztube.data.local.PlaylistEntity
+import com.zaaam.Ztube.data.local.PlaylistItemEntity
+import com.zaaam.Ztube.data.local.SavedVideoEntity
+import com.zaaam.Ztube.data.local.WatchHistoryEntity
+import com.zaaam.Ztube.model.Video
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class LibraryRepository @Inject constructor(
+    private val dao: LibraryDao
+) {
+    // ── Riwayat ─────────────────────────────────────────────────────────
+    suspend fun recordWatch(video: Video) {
+        dao.upsertHistory(
+            WatchHistoryEntity(
+                videoId = video.id,
+                title = video.title,
+                uploader = video.uploader,
+                thumbnailUrl = video.thumbnailUrl,
+                durationSeconds = video.durationSeconds,
+                watchedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    fun history(limit: Int = 100): Flow<List<Video>> =
+        dao.historyFlow(limit).map { list -> list.map { it.toVideo() } }
+
+    suspend fun deleteHistory(videoId: String) = dao.deleteHistory(videoId)
+    suspend fun clearHistory() = dao.clearHistory()
+
+    // ── Simpan / bookmark ───────────────────────────────────────────────
+    suspend fun save(video: Video) {
+        dao.insertSaved(
+            SavedVideoEntity(
+                videoId = video.id,
+                title = video.title,
+                uploader = video.uploader,
+                thumbnailUrl = video.thumbnailUrl,
+                durationSeconds = video.durationSeconds,
+                savedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun unsave(videoId: String) = dao.deleteSaved(videoId)
+    fun saved(): Flow<List<Video>> = dao.savedFlow().map { list -> list.map { it.toVideo() } }
+    fun isSaved(videoId: String): Flow<Boolean> = dao.isSavedFlow(videoId)
+
+    // ── Playlist ────────────────────────────────────────────────────────
+    suspend fun createPlaylist(name: String): Long =
+        dao.createPlaylist(PlaylistEntity(name = name, createdAt = System.currentTimeMillis()))
+
+    suspend fun deletePlaylist(playlistId: Long) {
+        dao.deletePlaylistItems(playlistId)
+        dao.deletePlaylist(playlistId)
+    }
+
+    fun playlists(): Flow<List<PlaylistEntity>> = dao.playlistsFlow()
+
+    suspend fun addToPlaylist(playlistId: Long, video: Video) {
+        val position = dao.playlistItemCount(playlistId)
+        dao.addPlaylistItem(
+            PlaylistItemEntity(
+                playlistId = playlistId,
+                videoId = video.id,
+                title = video.title,
+                uploader = video.uploader,
+                thumbnailUrl = video.thumbnailUrl,
+                durationSeconds = video.durationSeconds,
+                position = position
+            )
+        )
+    }
+
+    suspend fun removeFromPlaylist(playlistId: Long, videoId: String) =
+        dao.removePlaylistItem(playlistId, videoId)
+
+    fun playlistItems(playlistId: Long): Flow<List<Video>> =
+        dao.playlistItemsFlow(playlistId).map { list -> list.map { it.toVideo() } }
+}
+
+private fun WatchHistoryEntity.toVideo() =
+    Video(videoId, title, uploader, thumbnailUrl, durationSeconds)
+
+private fun SavedVideoEntity.toVideo() =
+    Video(videoId, title, uploader, thumbnailUrl, durationSeconds)
+
+private fun PlaylistItemEntity.toVideo() =
+    Video(videoId, title, uploader, thumbnailUrl, durationSeconds)

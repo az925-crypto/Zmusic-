@@ -15,8 +15,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // Konvensi: versionName X.Y.Z -> versionCode XYZ
-        versionCode = 120
-        versionName = "1.2.0"
+        versionCode = 130
+        versionName = "1.3.0"
     }
 
     buildTypes {
@@ -62,6 +62,11 @@ dependencies {
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.hilt.navigation.compose)
+
+    // Room (pustaka: riwayat, simpan, playlist)
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
 
     // NewPipeExtractor (sumber video YouTube)
     implementation(libs.newpipe.extractor)

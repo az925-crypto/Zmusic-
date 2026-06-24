@@ -140,6 +140,7 @@ class VideoRepository @Inject constructor(
             VideoStreams(
                 title = info.name ?: "Video",
                 uploader = info.uploaderName ?: "Unknown",
+                durationSeconds = info.duration,
                 audioTracks = audioTracks,
                 qualities = qualities
             )
