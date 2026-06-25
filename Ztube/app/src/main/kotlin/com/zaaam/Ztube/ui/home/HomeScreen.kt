@@ -85,8 +85,8 @@ fun HomeScreen(
                 if (history.isNotEmpty()) {
                     item { SectionHead("Lanjut nonton") }
                     item { ContinueRow(history, onVideoClick) }
-                    item { SectionHead("Trending") }
                 }
+                item { SectionHead(s.title) }
                 items(s.videos, key = { it.id }) { v -> FeedCard(v, onVideoClick) }
             }
         }
