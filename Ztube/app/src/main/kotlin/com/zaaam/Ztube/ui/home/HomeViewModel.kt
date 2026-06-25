@@ -16,14 +16,14 @@ import javax.inject.Inject
 
 sealed interface FeedState {
     data object Loading : FeedState
-    data class Success(val videos: List<Video>) : FeedState
+    data class Success(val videos: List<Video>, val title: String) : FeedState
     data class Error(val message: String) : FeedState
 }
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val repository: VideoRepository,
-    library: LibraryRepository
+    private val library: LibraryRepository
 ) : ViewModel() {
 
     // Riwayat buat baris "Lanjut nonton" (kalau ada).
@@ -52,13 +52,32 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             _feed.value = FeedState.Loading
             try {
-                val vids = if (cat == "Semua") repository.getTrending()
-                           else repository.search("$cat trending")
+                val (title, vids) = if (cat == "Semua") personalizedOrTrending()
+                                    else "Hasil: $cat" to repository.search("$cat trending")
                 _feed.value = if (vids.isEmpty()) FeedState.Error("Feed kosong. Coba lagi.")
-                              else FeedState.Success(vids)
+                              else FeedState.Success(vids, title)
             } catch (e: Exception) {
                 _feed.value = FeedState.Error(e.message ?: "Gagal memuat feed. Cek koneksi.")
             }
         }
+    }
+
+    // Rekomendasi personal: ikuti channel yang paling sering ditonton, buang yang
+    // sudah ditonton, campur sedikit trending. Kalau belum ada riwayat → trending.
+    private suspend fun personalizedOrTrending(): Pair<String, List<Video>> {
+        val uploaders = runCatching { library.topUploaders(3) }.getOrDefault(emptyList())
+        if (uploaders.isEmpty()) return "Trending" to repository.getTrending()
+
+        val watched = runCatching { library.watchedIds() }.getOrDefault(emptySet())
+        val recs = mutableListOf<Video>()
+        for (u in uploaders) {
+            recs += runCatching { repository.search(u).take(8) }.getOrDefault(emptyList())
+        }
+        val trending = runCatching { repository.getTrending() }.getOrDefault(emptyList())
+        val mixed = (recs + trending)
+            .distinctBy { it.id }
+            .filter { it.id !in watched }
+        return if (mixed.isEmpty()) "Trending" to trending
+               else "Untuk kamu" to mixed
     }
 }

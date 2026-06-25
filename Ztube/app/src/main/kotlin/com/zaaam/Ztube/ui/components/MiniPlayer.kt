@@ -7,10 +7,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,17 +30,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.Player
-import coil.compose.AsyncImage
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 import com.zaaam.Ztube.model.Video
 import com.zaaam.Ztube.ui.theme.Bg2
 import com.zaaam.Ztube.ui.theme.LineColor
 
-/** Bar mini di bawah (di atas nav) saat keluar dari layar Player tapi video masih jalan. */
+/** Bar mini di bawah (di atas nav) saat keluar dari layar Player — VIDEO tetap muter. */
+@OptIn(UnstableApi::class)
 @Composable
 fun MiniPlayer(
     video: Video,
@@ -66,18 +70,23 @@ fun MiniPlayer(
             .clickable(onClick = onExpand)
             .padding(8.dp)
     ) {
+        // PlayerView kecil — render video beneran (bukan thumbnail).
         Box(
             modifier = Modifier
-                .width(96.dp)
-                .height(54.dp)
+                .width(100.dp)
+                .height(56.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .background(Color.Black)
         ) {
-            AsyncImage(
-                model = video.thumbnailUrl,
-                contentDescription = video.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth()
+            AndroidView(
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        this.player = player
+                        useController = false
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
             )
         }
         Spacer(Modifier.width(10.dp))

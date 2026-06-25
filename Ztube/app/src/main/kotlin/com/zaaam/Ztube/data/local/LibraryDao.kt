@@ -23,6 +23,13 @@ interface LibraryDao {
     @Query("SELECT * FROM watch_history ORDER BY playCount DESC, watchedAt DESC LIMIT :limit")
     fun mostWatchedFlow(limit: Int = 20): Flow<List<WatchHistoryEntity>>
 
+    // Channel yang paling sering kamu tonton — buat rekomendasi personal.
+    @Query("SELECT uploader FROM watch_history GROUP BY uploader ORDER BY SUM(playCount) DESC, MAX(watchedAt) DESC LIMIT :limit")
+    suspend fun topUploaders(limit: Int): List<String>
+
+    @Query("SELECT videoId FROM watch_history")
+    suspend fun allWatchedIds(): List<String>
+
     @Query("DELETE FROM watch_history WHERE videoId = :videoId")
     suspend fun deleteHistory(videoId: String)
 

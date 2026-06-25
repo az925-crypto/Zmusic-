@@ -41,6 +41,12 @@ class LibraryRepository @Inject constructor(
     suspend fun deleteHistory(videoId: String) = dao.deleteHistory(videoId)
     suspend fun clearHistory() = dao.clearHistory()
 
+    /** Channel yang paling sering ditonton — seed rekomendasi personal. */
+    suspend fun topUploaders(limit: Int = 3): List<String> = dao.topUploaders(limit)
+
+    /** Semua videoId yang sudah ditonton — buat exclude dari rekomendasi. */
+    suspend fun watchedIds(): Set<String> = dao.allWatchedIds().toSet()
+
     // ── Simpan / bookmark ───────────────────────────────────────────────
     suspend fun save(video: Video) {
         dao.insertSaved(
