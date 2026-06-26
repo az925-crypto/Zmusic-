@@ -26,6 +26,9 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -72,29 +75,39 @@ fun LibraryScreen(
             modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 6.dp)
         )
 
-        // Tab dengan underline violet (acuan mockup)
-        Row(modifier = Modifier.fillMaxWidth().padding(start = 20.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            tabs.forEachIndexed { i, label ->
-                val selected = i == tab
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.width(IntrinsicSize.Min).clickable { tab = i }
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
+        // Tab — ScrollableTabRow Material3 (kiri, garis gradient pas selebar tab)
+        ScrollableTabRow(
+            selectedTabIndex = tab,
+            containerColor = Color.Transparent,
+            edgePadding = 16.dp,
+            divider = {},
+            indicator = { positions ->
+                if (tab < positions.size) {
                     Box(
                         Modifier
-                            .fillMaxWidth()
-                            .height(2.dp)
+                            .tabIndicatorOffset(positions[tab])
+                            .height(3.dp)
                             .clip(RoundedCornerShape(2.dp))
-                            .then(if (selected) Modifier.background(com.zaaam.Ztube.ui.theme.GradientAccent) else Modifier)
+                            .background(GradientAccent)
                     )
                 }
+            }
+        ) {
+            tabs.forEachIndexed { i, label ->
+                val selected = i == tab
+                Tab(
+                    selected = selected,
+                    onClick = { tab = i },
+                    selectedContentColor = MaterialTheme.colorScheme.primary,
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                        )
+                    }
+                )
             }
         }
 
