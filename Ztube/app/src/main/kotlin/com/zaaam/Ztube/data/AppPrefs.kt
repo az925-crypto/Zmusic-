@@ -22,6 +22,16 @@ class AppPrefs @Inject constructor(
     private val _displayName = MutableStateFlow(prefs.getString(KEY_NAME, "Tamu") ?: "Tamu")
     val displayName: StateFlow<String> = _displayName.asStateFlow()
 
+    private val _autoplay = MutableStateFlow(prefs.getBoolean(KEY_AUTOPLAY, true))
+    val autoplay: StateFlow<Boolean> = _autoplay.asStateFlow()
+
+    fun isAutoplay(): Boolean = prefs.getBoolean(KEY_AUTOPLAY, true)
+
+    fun setAutoplay(on: Boolean) {
+        prefs.edit { putBoolean(KEY_AUTOPLAY, on) }
+        _autoplay.value = on
+    }
+
     fun isIncognito(): Boolean = prefs.getBoolean(KEY_INCOGNITO, false)
 
     fun setIncognito(on: Boolean) {
@@ -38,5 +48,6 @@ class AppPrefs @Inject constructor(
     private companion object {
         const val KEY_INCOGNITO = "incognito"
         const val KEY_NAME = "display_name"
+        const val KEY_AUTOPLAY = "autoplay"
     }
 }

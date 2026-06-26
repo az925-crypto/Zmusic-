@@ -209,8 +209,29 @@ private fun ZtubeApp(
                     onProfileClick = { navController.navigate("profile") }
                 )
             }
-            composable("shorts") { ShortsScreen() }
-            composable("subscription") { SubscriptionScreen() }
+            composable("shorts") {
+                val vm: com.zaaam.Ztube.ui.shorts.ShortsViewModel = hiltViewModel()
+                com.zaaam.Ztube.ui.shorts.ShortsScreen(vm, onVideoClick = { navController.navigate("player/$it") })
+            }
+            composable("subscription") {
+                val vm: com.zaaam.Ztube.ui.subscription.SubscriptionViewModel = hiltViewModel()
+                com.zaaam.Ztube.ui.subscription.SubscriptionScreen(
+                    viewModel = vm,
+                    onVideoClick = { navController.navigate("player/$it") },
+                    onChannelClick = { navController.navigate("channel/" + android.util.Base64.encodeToString(it.toByteArray(), android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP)) }
+                )
+            }
+            composable(
+                route = "channel/{channelB64}",
+                arguments = listOf(navArgument("channelB64") { type = NavType.StringType })
+            ) {
+                val vm: com.zaaam.Ztube.ui.channel.ChannelViewModel = hiltViewModel()
+                com.zaaam.Ztube.ui.channel.ChannelScreen(
+                    viewModel = vm,
+                    onBack = { navController.popBackStack() },
+                    onVideoClick = { navController.navigate("player/$it") }
+                )
+            }
             composable("search") {
                 val vm: SearchViewModel = hiltViewModel()
                 SearchScreen(viewModel = vm, onVideoClick = { navController.navigate("player/$it") })
@@ -248,7 +269,8 @@ private fun ZtubeApp(
                     onBack = { navController.popBackStack() },
                     onEnterPip = onEnterPip,
                     onPlayerActiveChange = onPlayerActiveChange,
-                    onVideoClick = { navController.navigate("player/$it") }
+                    onVideoClick = { navController.navigate("player/$it") },
+                    onChannelClick = { navController.navigate("channel/" + android.util.Base64.encodeToString(it.toByteArray(), android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP)) }
                 )
             }
         }

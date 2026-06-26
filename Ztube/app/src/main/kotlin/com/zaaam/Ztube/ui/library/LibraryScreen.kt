@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.ThumbUpOffAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,10 +58,11 @@ fun LibraryScreen(
     onPlaylistClick: (Long) -> Unit
 ) {
     var tab by remember { mutableStateOf(0) }
-    val tabs = listOf("Riwayat", "Tersimpan", "Playlist")
+    val tabs = listOf("Riwayat", "Tersimpan", "Disukai", "Playlist")
 
     val history by viewModel.history.collectAsState()
     val saved by viewModel.saved.collectAsState()
+    val liked by viewModel.liked.collectAsState()
     val playlists by viewModel.playlists.collectAsState()
 
     Column(
@@ -135,6 +137,12 @@ fun LibraryScreen(
                 }
             }
             2 -> {
+                if (liked.isEmpty()) EmptyMsg(Icons.Default.ThumbUpOffAlt, "Belum ada yang disukai", "Tap tombol Suka di layar nonton.")
+                else LazyColumn(Modifier.fillMaxSize()) {
+                    items(liked, key = { it.id }) { v -> VideoItem(v) { onVideoClick(v.id) } }
+                }
+            }
+            3 -> {
                 if (playlists.isEmpty()) EmptyMsg(Icons.AutoMirrored.Filled.PlaylistPlay, "Belum ada playlist", "Bikin playlist dari tombol + di layar nonton.")
                 else LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 6.dp)) {
                     items(playlists, key = { it.id }) { pl ->

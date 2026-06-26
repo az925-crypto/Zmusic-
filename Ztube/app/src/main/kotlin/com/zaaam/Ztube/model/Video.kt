@@ -9,7 +9,26 @@ data class Video(
     val durationSeconds: Long,
     val uploaderAvatarUrl: String? = null,   // avatar channel (feed ala YouTube)
     val viewCount: Long = -1,                // -1 = tak diketahui
-    val uploadedText: String? = null         // "3 hari lalu" dsb
+    val uploadedText: String? = null,        // "3 hari lalu" dsb
+    val uploaderUrl: String? = null          // URL channel (buat langganan/halaman channel)
+)
+
+/** Info channel + daftar videonya (halaman Channel). */
+data class Channel(
+    val url: String,
+    val name: String,
+    val avatarUrl: String?,
+    val subscriberCount: Long,
+    val videos: List<Video>
+)
+
+/** Satu komentar (baca saja). */
+data class Comment(
+    val author: String,
+    val authorAvatarUrl: String?,
+    val text: String,
+    val likeCount: Int,
+    val time: String?
 )
 
 /** Satu opsi kualitas yang bisa dipilih user. */
@@ -38,5 +57,6 @@ data class VideoStreams(
     val uploadedText: String? = null,
     val uploaderAvatarUrl: String? = null,
     val subscriberCount: Long = -1,
+    val uploaderUrl: String? = null,
     val related: List<Video> = emptyList()    // "Selanjutnya"
 )

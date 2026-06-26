@@ -1,9 +1,11 @@
 package com.zaaam.Ztube.data
 
 import com.zaaam.Ztube.data.local.LibraryDao
+import com.zaaam.Ztube.data.local.LikedVideoEntity
 import com.zaaam.Ztube.data.local.PlaylistEntity
 import com.zaaam.Ztube.data.local.PlaylistItemEntity
 import com.zaaam.Ztube.data.local.SavedVideoEntity
+import com.zaaam.Ztube.data.local.SubscriptionEntity
 import com.zaaam.Ztube.data.local.WatchHistoryEntity
 import com.zaaam.Ztube.model.Video
 import kotlinx.coroutines.flow.Flow
@@ -64,6 +66,31 @@ class LibraryRepository @Inject constructor(
     suspend fun unsave(videoId: String) = dao.deleteSaved(videoId)
     fun saved(): Flow<List<Video>> = dao.savedFlow().map { list -> list.map { it.toVideo() } }
     fun isSaved(videoId: String): Flow<Boolean> = dao.isSavedFlow(videoId)
+
+    // ── Suka / Liked (lokal) ────────────────────────────────────────────
+    suspend fun like(video: Video) {
+        dao.insertLiked(
+            LikedVideoEntity(
+                videoId = video.id, title = video.title, uploader = video.uploader,
+                thumbnailUrl = video.thumbnailUrl, durationSeconds = video.durationSeconds,
+                likedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun unlike(videoId: String) = dao.deleteLiked(videoId)
+    fun liked(): Flow<List<Video>> = dao.likedFlow().map { list -> list.map { it.toVideo() } }
+    fun isLiked(videoId: String): Flow<Boolean> = dao.isLikedFlow(videoId)
+
+    // ── Langganan / Subscription (lokal) ────────────────────────────────
+    suspend fun subscribe(channelUrl: String, name: String, avatarUrl: String?) {
+        dao.subscribe(SubscriptionEntity(channelUrl, name, avatarUrl, System.currentTimeMillis()))
+    }
+
+    suspend fun unsubscribe(channelUrl: String) = dao.unsubscribe(channelUrl)
+    fun subscriptions(): Flow<List<SubscriptionEntity>> = dao.subscriptionsFlow()
+    suspend fun subscriptionsOnce(): List<SubscriptionEntity> = dao.subscriptionsOnce()
+    fun isSubscribed(channelUrl: String): Flow<Boolean> = dao.isSubscribedFlow(channelUrl)
 
     // ── Playlist ────────────────────────────────────────────────────────
     suspend fun createPlaylist(name: String): Long =
