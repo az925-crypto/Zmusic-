@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.VerticalPager
@@ -24,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -67,24 +67,25 @@ fun ShortsScreen(viewModel: ShortsViewModel, onVideoClick: (String) -> Unit) {
             LaunchedEffect(pagerState.currentPage, shorts.size) {
                 viewModel.playAt(pagerState.currentPage)
             }
-            // PlayerView di-host SEKALI di level Box (di atas pager). JANGAN taruh di
-            // dalam item pager: satu View tak boleh pindah-pindah parent antar page
-            // (IllegalStateException "already has a parent" → force close saat scroll).
+            // PlayerView di-host SEKALI di level Box, di layer paling BELAKANG. JANGAN
+            // taruh di dalam item pager (satu View tak boleh pindah parent antar page →
+            // IllegalStateException "already has a parent" → force close). Player di
+            // belakang biar TIDAK menangkap swipe — pager di atasnya yang terima gesture.
             Box(Modifier.fillMaxSize().background(Color.Black)) {
-                // 1) Pager: tiap page cuma thumbnail (kasih rasa swipe).
+                // 1) Player di BELAKANG — selalu nempel, tak intercept touch.
+                AndroidView(factory = { playerView }, modifier = Modifier.fillMaxSize())
+                // 2) Pager di ATAS — terima semua swipe. Tiap page = thumbnail, KECUALI
+                //    page aktif yang sudah settle → transparan (jendela ke player).
                 VerticalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-                    val v = shorts[page]
-                    AsyncImage(v.thumbnailUrl, v.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                }
-                // 2) Satu PlayerView, ditempel sekali. Sembunyikan saat pager di-scroll
-                //    biar thumbnail page tujuan kelihatan; tampil lagi saat sudah settle.
-                AndroidView(
-                    factory = { playerView },
-                    modifier = Modifier.fillMaxSize().graphicsLayer {
-                        alpha = if (pagerState.isScrollInProgress) 0f else 1f
+                    val showThumb = pagerState.isScrollInProgress || page != pagerState.currentPage
+                    if (showThumb) {
+                        val v = shorts[page]
+                        AsyncImage(v.thumbnailUrl, v.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    } else {
+                        Spacer(Modifier.fillMaxSize())
                     }
-                )
-                // 3) Overlay info page aktif (di atas player).
+                }
+                // 3) Overlay info page aktif (di atas semua).
                 val cur = shorts[pagerState.currentPage]
                 Column(
                     Modifier.align(Alignment.BottomStart).fillMaxWidth()

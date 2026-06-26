@@ -1,14 +1,20 @@
 package com.zaaam.Ztube.ui.shorts
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.zaaam.Ztube.data.VideoRepository
 import com.zaaam.Ztube.model.Video
+import com.zaaam.Ztube.model.VideoStreams
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +43,8 @@ class ShortsViewModel @Inject constructor(
 
     private var currentIndex = -1
 
+    private val httpFactory = DefaultHttpDataSource.Factory()
+
     init {
         viewModelScope.launch {
             _loading.value = true
@@ -53,13 +61,33 @@ class ShortsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val streams = repository.getStreams(list[index].id)
-                val url = streams.qualities.firstOrNull { !it.needsAudio }?.videoUrl
-                    ?: streams.qualities.firstOrNull()?.videoUrl ?: return@launch
-                player.setMediaItem(MediaItem.fromUri(url))
+                val source = buildSource(streams) ?: run {
+                    Log.w("ZtubeShorts", "playAt $index: tak ada stream tersedia")
+                    return@launch
+                }
+                player.setMediaSource(source)
                 player.prepare()
                 player.playWhenReady = true
-            } catch (_: Exception) { /* lewati short yg gagal */ }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("ZtubeShorts", "playAt $index gagal", e)
+            }
         }
+    }
+
+    // Kualitas HD: video-only tertinggi (≤1080p) + audio digabung (MergingMediaSource),
+    // bukan muxed 360p yang burik. Pola sama dengan PlayerViewModel.buildSource.
+    private fun buildSource(s: VideoStreams): MediaSource? {
+        val q = s.qualities.firstOrNull { it.height in 1..1080 } ?: s.qualities.firstOrNull() ?: return null
+        val video = ProgressiveMediaSource.Factory(httpFactory).createMediaSource(MediaItem.fromUri(q.videoUrl))
+        val audio = s.audioTracks.firstOrNull { it.isOriginal } ?: s.audioTracks.firstOrNull()
+        return if (q.needsAudio && audio != null) {
+            MergingMediaSource(
+                video,
+                ProgressiveMediaSource.Factory(httpFactory).createMediaSource(MediaItem.fromUri(audio.url))
+            )
+        } else video
     }
 
     fun pause() { player.playWhenReady = false }
