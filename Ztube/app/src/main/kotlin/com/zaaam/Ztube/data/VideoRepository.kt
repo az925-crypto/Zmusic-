@@ -68,6 +68,7 @@ class VideoRepository @Inject constructor(
                 .filterIsInstance<StreamInfoItem>()
                 .mapNotNull { it.toVideo() }
                 .distinctBy { it.id }
+                .shuffled() // variasi: urutan beda tiap load (bukan "itu itu aja")
             if (items.isNotEmpty()) return@withContext items
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -255,10 +256,18 @@ class VideoRepository @Inject constructor(
         }
     }
 
+    // Pool query Shorts — dirotasi acak biar feed nggak "itu itu aja".
+    private val shortsQueries = listOf(
+        "shorts viral", "shorts lucu", "shorts gaming", "shorts musik",
+        "shorts olahraga", "shorts masak", "shorts otomotif", "shorts sepakbola", "shorts tutorial"
+    )
+
     // ── Shorts (feed video pendek) ─────────────────────────────────────────
     suspend fun getShorts(): List<Video> = withContext(Dispatchers.IO) {
         // NewPipe tak punya API Shorts khusus → cari + filter durasi pendek.
-        val results = try { search("shorts viral") } catch (_: Exception) { emptyList() }
-        results.filter { it.durationSeconds in 1..75 }.ifEmpty { results.take(20) }
+        // Rotasi query + shuffle biar tiap sesi terasa beda (ala FYP).
+        val q = shortsQueries.random()
+        val results = try { search(q) } catch (_: Exception) { emptyList() }
+        results.filter { it.durationSeconds in 1..75 }.ifEmpty { results.take(20) }.shuffled()
     }
 }

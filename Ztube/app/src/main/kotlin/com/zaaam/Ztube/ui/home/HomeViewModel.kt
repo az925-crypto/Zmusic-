@@ -77,6 +77,7 @@ class HomeViewModel @Inject constructor(
         val mixed = (recs + trending)
             .distinctBy { it.id }
             .filter { it.id !in watched }
+            .shuffled() // variasi: feed berubah tiap load, bukan "itu itu aja"
         return if (mixed.isEmpty()) "Trending" to trending
                else "Untuk kamu" to mixed
     }
