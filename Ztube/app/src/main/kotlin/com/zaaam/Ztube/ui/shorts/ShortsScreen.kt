@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -66,23 +67,32 @@ fun ShortsScreen(viewModel: ShortsViewModel, onVideoClick: (String) -> Unit) {
             LaunchedEffect(pagerState.currentPage, shorts.size) {
                 viewModel.playAt(pagerState.currentPage)
             }
-            VerticalPager(state = pagerState, modifier = Modifier.fillMaxSize().background(Color.Black)) { page ->
-                val v = shorts[page]
-                Box(Modifier.fillMaxSize().background(Color.Black)) {
-                    if (page == pagerState.currentPage) {
-                        AndroidView(factory = { playerView }, modifier = Modifier.fillMaxSize())
-                    } else {
-                        AsyncImage(v.thumbnailUrl, v.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            // PlayerView di-host SEKALI di level Box (di atas pager). JANGAN taruh di
+            // dalam item pager: satu View tak boleh pindah-pindah parent antar page
+            // (IllegalStateException "already has a parent" → force close saat scroll).
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                // 1) Pager: tiap page cuma thumbnail (kasih rasa swipe).
+                VerticalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+                    val v = shorts[page]
+                    AsyncImage(v.thumbnailUrl, v.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
+                // 2) Satu PlayerView, ditempel sekali. Sembunyikan saat pager di-scroll
+                //    biar thumbnail page tujuan kelihatan; tampil lagi saat sudah settle.
+                AndroidView(
+                    factory = { playerView },
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        alpha = if (pagerState.isScrollInProgress) 0f else 1f
                     }
-                    // Overlay info bawah
-                    Column(
-                        Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
-                            .padding(16.dp)
-                    ) {
-                        Text(v.uploader, style = MaterialTheme.typography.titleSmall, color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text(v.title, style = MaterialTheme.typography.bodyMedium, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-                    }
+                )
+                // 3) Overlay info page aktif (di atas player).
+                val cur = shorts[pagerState.currentPage]
+                Column(
+                    Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
+                        .padding(16.dp)
+                ) {
+                    Text(cur.uploader, style = MaterialTheme.typography.titleSmall, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(cur.title, style = MaterialTheme.typography.bodyMedium, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                 }
             }
         }
