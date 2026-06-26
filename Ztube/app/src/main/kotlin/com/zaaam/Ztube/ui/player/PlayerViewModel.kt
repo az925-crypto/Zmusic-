@@ -51,6 +51,7 @@ class PlayerViewModel @Inject constructor(
     private val repository: VideoRepository,
     private val library: LibraryRepository,
     private val nowPlaying: NowPlaying,
+    private val appPrefs: com.zaaam.Ztube.data.AppPrefs,
     val player: ExoPlayer,
     savedStateHandle: SavedStateHandle
 ) : AndroidViewModel(application) {
@@ -110,7 +111,8 @@ class PlayerViewModel @Inject constructor(
                     currentQuality = default
                     switchTo(default)
                     player.playWhenReady = true
-                    currentVideo?.let { library.recordWatch(it) }
+                    // Mode Samaran: jangan rekam riwayat.
+                    if (!appPrefs.isIncognito()) currentVideo?.let { library.recordWatch(it) }
                 }
 
                 currentVideo?.let { nowPlaying.set(it) }

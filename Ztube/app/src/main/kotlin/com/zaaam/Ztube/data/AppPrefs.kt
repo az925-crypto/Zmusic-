@@ -1,0 +1,42 @@
+package com.zaaam.Ztube.data
+
+import android.content.Context
+import androidx.core.content.edit
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** Preferensi lokal sederhana: profil + Mode Samaran (incognito). */
+@Singleton
+class AppPrefs @Inject constructor(
+    @ApplicationContext context: Context
+) {
+    private val prefs = context.getSharedPreferences("ztube_prefs", Context.MODE_PRIVATE)
+
+    private val _incognito = MutableStateFlow(prefs.getBoolean(KEY_INCOGNITO, false))
+    val incognito: StateFlow<Boolean> = _incognito.asStateFlow()
+
+    private val _displayName = MutableStateFlow(prefs.getString(KEY_NAME, "Tamu") ?: "Tamu")
+    val displayName: StateFlow<String> = _displayName.asStateFlow()
+
+    fun isIncognito(): Boolean = prefs.getBoolean(KEY_INCOGNITO, false)
+
+    fun setIncognito(on: Boolean) {
+        prefs.edit { putBoolean(KEY_INCOGNITO, on) }
+        _incognito.value = on
+    }
+
+    fun setDisplayName(name: String) {
+        val n = name.trim().ifBlank { "Tamu" }
+        prefs.edit { putString(KEY_NAME, n) }
+        _displayName.value = n
+    }
+
+    private companion object {
+        const val KEY_INCOGNITO = "incognito"
+        const val KEY_NAME = "display_name"
+    }
+}
