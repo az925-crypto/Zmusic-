@@ -133,3 +133,6 @@ private fun SavedVideoEntity.toVideo() =
 
 private fun PlaylistItemEntity.toVideo() =
     Video(videoId, title, uploader, thumbnailUrl, durationSeconds)
+
+private fun LikedVideoEntity.toVideo() =
+    Video(videoId, title, uploader, thumbnailUrl, durationSeconds)
