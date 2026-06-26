@@ -39,6 +39,8 @@ import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.filled.ThumbUpOffAlt
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,6 +51,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -99,7 +103,8 @@ fun PlayerScreen(
     onBack: () -> Unit,
     onEnterPip: () -> Unit = {},
     onPlayerActiveChange: (Boolean) -> Unit = {},
-    onVideoClick: (String) -> Unit = {}
+    onVideoClick: (String) -> Unit = {},
+    onChannelClick: (String) -> Unit = {}
 ) {
     val ui by viewModel.ui.collectAsState()
     val context = LocalContext.current
@@ -114,6 +119,11 @@ fun PlayerScreen(
     DisposableEffect(Unit) {
         onPlayerActiveChange(true)
         onDispose { onPlayerActiveChange(false) }
+    }
+
+    // Autoplay: pas video habis & toggle on → putar video terkait berikutnya.
+    LaunchedEffect(Unit) {
+        viewModel.autoPlayNext.collect { nextId -> onVideoClick(nextId) }
     }
 
     if (showPlaylistDialog) {
@@ -236,14 +246,25 @@ fun PlayerScreen(
                         }
                     }
                 }
-                // Channel row + Subscribe
-                item { ChannelRow(ui.uploader, ui.uploaderAvatarUrl, ui.subscriberCount, context) }
+                // Channel row + Subscribe (fungsional, langganan lokal)
+                item {
+                    ChannelRow(
+                        uploader = ui.uploader,
+                        avatarUrl = ui.uploaderAvatarUrl,
+                        subs = ui.subscriberCount,
+                        subscribed = ui.isSubscribed,
+                        canSubscribe = ui.uploaderUrl != null,
+                        onSubscribe = { viewModel.toggleSubscribe() },
+                        onChannelClick = { ui.uploaderUrl?.let(onChannelClick) }
+                    )
+                }
                 // Action pills
                 item {
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        ActionPill(if (ui.isLiked) Icons.Default.ThumbUp else Icons.Default.ThumbUpOffAlt, "Suka", ui.isLiked) { viewModel.toggleLike() }
                         ActionPill(if (ui.isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, if (ui.isSaved) "Tersimpan" else "Simpan", ui.isSaved) { viewModel.toggleSave() }
                         ActionPill(Icons.Default.Share, "Bagikan") { shareVideo(context, ui.videoId, ui.title) }
                         ActionPill(Icons.AutoMirrored.Filled.PlaylistAdd, "Playlist") { showPlaylistDialog = true }
@@ -252,15 +273,26 @@ fun PlayerScreen(
                         ActionPill(Icons.Default.Fullscreen, "Penuh") { isFullscreen = true }
                     }
                 }
-                // Selanjutnya (video terkait)
+                // Komentar (baca saja)
+                item {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Text("Komentar", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
+                        when {
+                            ui.commentsLoading -> Text("Memuat komentar…", style = MaterialTheme.typography.bodySmall, color = TextFaint, modifier = Modifier.padding(top = 8.dp))
+                            ui.comments.isEmpty() -> Text("Komentar tidak tersedia.", style = MaterialTheme.typography.bodySmall, color = TextFaint, modifier = Modifier.padding(top = 8.dp))
+                            else -> ui.comments.take(20).forEach { c -> CommentRow(c) }
+                        }
+                    }
+                }
+                // Autoplay + Selanjutnya
                 if (ui.related.isNotEmpty()) {
                     item {
-                        Text(
-                            "Selanjutnya",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp)
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
+                            Text("Selanjutnya", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
+                            Text("Putar otomatis", style = MaterialTheme.typography.bodySmall, color = TextFaint)
+                            Spacer(Modifier.width(6.dp))
+                            Switch(checked = ui.autoplay, onCheckedChange = { viewModel.setAutoplay(it) }, colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary))
+                        }
                     }
                     items(ui.related, key = { it.id }) { rv ->
                         VideoItem(rv) { onVideoClick(rv.id) }
@@ -273,11 +305,20 @@ fun PlayerScreen(
 }
 
 @Composable
-private fun ChannelRow(uploader: String, avatarUrl: String?, subs: Long, context: android.content.Context) {
+private fun ChannelRow(
+    uploader: String,
+    avatarUrl: String?,
+    subs: Long,
+    subscribed: Boolean,
+    canSubscribe: Boolean,
+    onSubscribe: () -> Unit,
+    onChannelClick: () -> Unit
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(enabled = canSubscribe, onClick = onChannelClick)
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
         if (avatarUrl != null) {
@@ -291,11 +332,45 @@ private fun ChannelRow(uploader: String, avatarUrl: String?, subs: Long, context
             val sub = formatSubs(subs)
             if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = TextFaint)
         }
-        Box(
-            Modifier.clip(RoundedCornerShape(999.dp)).background(GradientAccent)
-                .clickable { Toast.makeText(context, "Channel belum tersedia (tanpa akun)", Toast.LENGTH_SHORT).show() }
-                .padding(horizontal = 18.dp, vertical = 9.dp)
-        ) { Text("Subscribe", color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold) }
+        if (canSubscribe) {
+            if (subscribed) {
+                Box(
+                    Modifier.clip(RoundedCornerShape(999.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable(onClick = onSubscribe).padding(horizontal = 16.dp, vertical = 9.dp)
+                ) { Text("Langganan ✓", color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.labelLarge) }
+            } else {
+                Box(
+                    Modifier.clip(RoundedCornerShape(999.dp)).background(GradientAccent)
+                        .clickable(onClick = onSubscribe).padding(horizontal = 18.dp, vertical = 9.dp)
+                ) { Text("Subscribe", color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommentRow(c: com.zaaam.Ztube.model.Comment) {
+    Row(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        if (c.authorAvatarUrl != null) {
+            AsyncImage(c.authorAvatarUrl, c.author, contentScale = ContentScale.Crop, modifier = Modifier.size(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant))
+        } else {
+            Box(Modifier.size(32.dp).clip(CircleShape).background(GradientAccent))
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                buildString {
+                    append(c.author)
+                    c.time?.takeIf { it.isNotBlank() }?.let { append("  ·  $it") }
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = TextFaint
+            )
+            Text(c.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.padding(top = 2.dp))
+            if (c.likeCount > 0) {
+                Text("👍 ${c.likeCount}", style = MaterialTheme.typography.bodySmall, color = TextFaint, modifier = Modifier.padding(top = 3.dp))
+            }
+        }
     }
 }
 

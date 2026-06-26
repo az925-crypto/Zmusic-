@@ -4,6 +4,8 @@ import android.app.Application
 import android.util.Log
 import com.zaaam.Ztube.ZtubeApp
 import com.zaaam.Ztube.model.AudioTrackOption
+import com.zaaam.Ztube.model.Channel
+import com.zaaam.Ztube.model.Comment
 import com.zaaam.Ztube.model.QualityOption
 import com.zaaam.Ztube.model.Video
 import com.zaaam.Ztube.model.VideoStreams
@@ -12,6 +14,10 @@ import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.channel.ChannelInfo
+import org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo
+import org.schabi.newpipe.extractor.channel.tabs.ChannelTabs
+import org.schabi.newpipe.extractor.comments.CommentsInfo
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.stream.AudioStream
@@ -44,7 +50,8 @@ class VideoRepository @Inject constructor(
             durationSeconds = duration,
             uploaderAvatarUrl = avatar?.takeIf { it.isNotBlank() },
             viewCount = viewCount,
-            uploadedText = textualUploadDate
+            uploadedText = textualUploadDate,
+            uploaderUrl = uploaderUrl?.takeIf { it.isNotBlank() }
         )
     }
 
@@ -179,6 +186,7 @@ class VideoRepository @Inject constructor(
                 uploadedText = info.textualUploadDate,
                 uploaderAvatarUrl = avatar?.takeIf { it.isNotBlank() },
                 subscriberCount = info.uploaderSubscriberCount,
+                uploaderUrl = info.uploaderUrl?.takeIf { it.isNotBlank() },
                 related = related
             )
         } catch (e: Exception) {
@@ -192,5 +200,65 @@ class VideoRepository @Inject constructor(
             ?: s.audioLocale?.displayLanguage?.takeIf { it.isNotBlank() }
             ?: if (isOriginal) "Asli" else "Audio"
         return if (isOriginal && !name.contains("orig", ignoreCase = true)) "$name (asli)" else name
+    }
+
+    // ── Channel (halaman channel + langganan) ──────────────────────────────
+    suspend fun getChannel(channelUrl: String): Channel = withContext(Dispatchers.IO) {
+        ensureNewPipeReady()
+        val yt = NewPipe.getService(ServiceList.YouTube.serviceId)
+        val info = ChannelInfo.getInfo(yt, channelUrl)
+        val avatar = try { info.avatars.firstOrNull()?.url } catch (_: Exception) { null }
+        val videos = mutableListOf<Video>()
+        try {
+            // Ambil tab "Videos" (NewPipe 0.26 pisah channel jadi beberapa tab).
+            val tab = info.tabs.firstOrNull { it.contentFilters.contains(ChannelTabs.VIDEOS) }
+                ?: info.tabs.firstOrNull()
+            if (tab != null) {
+                val tabInfo = ChannelTabInfo.getInfo(yt, tab)
+                videos += tabInfo.relatedItems.filterIsInstance<StreamInfoItem>().mapNotNull { it.toVideo() }
+            }
+        } catch (e: Exception) {
+            Log.w("ZtubeService", "getChannel tab gagal", e)
+        }
+        Channel(
+            url = channelUrl,
+            name = info.name ?: "Channel",
+            avatarUrl = avatar?.takeIf { it.isNotBlank() },
+            subscriberCount = info.subscriberCount,
+            videos = videos.distinctBy { it.id }
+        )
+    }
+
+    /** Video terbaru dari satu channel (buat feed Langganan). */
+    suspend fun getChannelVideos(channelUrl: String, limit: Int = 10): List<Video> =
+        try { getChannel(channelUrl).videos.take(limit) } catch (_: Exception) { emptyList() }
+
+    // ── Komentar (BACA saja) ───────────────────────────────────────────────
+    suspend fun getComments(videoId: String): List<Comment> = withContext(Dispatchers.IO) {
+        ensureNewPipeReady()
+        try {
+            val yt = NewPipe.getService(ServiceList.YouTube.serviceId)
+            val info = CommentsInfo.getInfo(yt, "https://www.youtube.com/watch?v=$videoId")
+            info.relatedItems.take(50).map { c ->
+                val av = try { c.uploaderAvatars.firstOrNull()?.url } catch (_: Exception) { null }
+                Comment(
+                    author = c.uploaderName ?: "",
+                    authorAvatarUrl = av?.takeIf { it.isNotBlank() },
+                    text = c.commentText?.content ?: "",
+                    likeCount = c.likeCount,
+                    time = c.textualUploadDate
+                )
+            }
+        } catch (e: Exception) {
+            Log.w("ZtubeService", "getComments gagal untuk $videoId", e)
+            emptyList()
+        }
+    }
+
+    // ── Shorts (feed video pendek) ─────────────────────────────────────────
+    suspend fun getShorts(): List<Video> = withContext(Dispatchers.IO) {
+        // NewPipe tak punya API Shorts khusus → cari + filter durasi pendek.
+        val results = try { search("shorts viral") } catch (_: Exception) { emptyList() }
+        results.filter { it.durationSeconds in 1..75 }.ifEmpty { results.take(20) }
     }
 }

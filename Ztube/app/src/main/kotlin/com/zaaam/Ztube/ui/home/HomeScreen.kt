@@ -53,7 +53,8 @@ import com.zaaam.Ztube.ui.theme.TextMuted
 fun HomeScreen(
     viewModel: HomeViewModel,
     onSearchClick: () -> Unit,
-    onVideoClick: (String) -> Unit
+    onVideoClick: (String) -> Unit,
+    onProfileClick: () -> Unit = {}
 ) {
     val feed by viewModel.feed.collectAsState()
     val category by viewModel.category.collectAsState()
@@ -64,7 +65,7 @@ fun HomeScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        TopBar(onSearchClick)
+        TopBar(onSearchClick, onProfileClick)
         CategoryChips(viewModel.categories, category) { viewModel.selectCategory(it) }
 
         when (val s = feed) {
@@ -94,7 +95,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun TopBar(onSearchClick: () -> Unit) {
+private fun TopBar(onSearchClick: () -> Unit, onProfileClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)
@@ -108,7 +109,7 @@ private fun TopBar(onSearchClick: () -> Unit) {
         IconButton(onClick = onSearchClick) {
             Icon(Icons.Default.Search, "Cari", tint = MaterialTheme.colorScheme.onBackground)
         }
-        Box(Modifier.size(30.dp).clip(CircleShape).background(GradientAccent))
+        Box(Modifier.size(30.dp).clip(CircleShape).background(GradientAccent).clickable(onClick = onProfileClick))
     }
 }
 

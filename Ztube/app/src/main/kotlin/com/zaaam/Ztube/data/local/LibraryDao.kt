@@ -49,6 +49,35 @@ interface LibraryDao {
     @Query("SELECT EXISTS(SELECT 1 FROM saved_video WHERE videoId = :videoId)")
     fun isSavedFlow(videoId: String): Flow<Boolean>
 
+    // ── Suka / Liked ────────────────────────────────────────────────────
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLiked(item: LikedVideoEntity)
+
+    @Query("DELETE FROM liked_video WHERE videoId = :videoId")
+    suspend fun deleteLiked(videoId: String)
+
+    @Query("SELECT * FROM liked_video ORDER BY likedAt DESC")
+    fun likedFlow(): Flow<List<LikedVideoEntity>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM liked_video WHERE videoId = :videoId)")
+    fun isLikedFlow(videoId: String): Flow<Boolean>
+
+    // ── Langganan / Subscription ────────────────────────────────────────
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun subscribe(item: SubscriptionEntity)
+
+    @Query("DELETE FROM subscription WHERE channelUrl = :channelUrl")
+    suspend fun unsubscribe(channelUrl: String)
+
+    @Query("SELECT * FROM subscription ORDER BY subscribedAt DESC")
+    fun subscriptionsFlow(): Flow<List<SubscriptionEntity>>
+
+    @Query("SELECT * FROM subscription ORDER BY subscribedAt DESC")
+    suspend fun subscriptionsOnce(): List<SubscriptionEntity>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM subscription WHERE channelUrl = :channelUrl)")
+    fun isSubscribedFlow(channelUrl: String): Flow<Boolean>
+
     // ── Playlist ────────────────────────────────────────────────────────
     @Insert
     suspend fun createPlaylist(playlist: PlaylistEntity): Long

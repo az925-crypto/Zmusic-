@@ -5,23 +5,32 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import com.zaaam.Ztube.data.AppPrefs
 import com.zaaam.Ztube.data.LibraryRepository
 import com.zaaam.Ztube.data.NowPlaying
 import com.zaaam.Ztube.data.VideoRepository
 import com.zaaam.Ztube.data.local.PlaylistEntity
 import com.zaaam.Ztube.model.AudioTrackOption
+import com.zaaam.Ztube.model.Comment
 import com.zaaam.Ztube.model.QualityOption
 import com.zaaam.Ztube.model.Video
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -31,32 +40,42 @@ data class PlayerUiState(
     val title: String = "",
     val uploader: String = "",
     val uploaderAvatarUrl: String? = null,
+    val uploaderUrl: String? = null,
     val viewCount: Long = -1,
     val uploadedText: String? = null,
     val subscriberCount: Long = -1,
-    val related: List<com.zaaam.Ztube.model.Video> = emptyList(),
+    val related: List<Video> = emptyList(),
     val currentQuality: String = "",
     val qualities: List<QualityOption> = emptyList(),
     val currentAudio: String = "",
     val audioTracks: List<AudioTrackOption> = emptyList(),
     val isSaved: Boolean = false,
+    val isLiked: Boolean = false,
+    val isSubscribed: Boolean = false,
+    val autoplay: Boolean = true,
+    val comments: List<Comment> = emptyList(),
+    val commentsLoading: Boolean = false,
     val playlists: List<PlaylistEntity> = emptyList(),
     val error: String? = null
 )
 
-@OptIn(UnstableApi::class)
+@OptIn(UnstableApi::class, ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
     application: Application,
     private val repository: VideoRepository,
     private val library: LibraryRepository,
     private val nowPlaying: NowPlaying,
+    private val appPrefs: AppPrefs,
     val player: ExoPlayer,
     savedStateHandle: SavedStateHandle
 ) : AndroidViewModel(application) {
 
     private val _ui = MutableStateFlow(PlayerUiState())
     val ui: StateFlow<PlayerUiState> = _ui.asStateFlow()
+
+    private val _autoPlayNext = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val autoPlayNext: SharedFlow<String> = _autoPlayNext.asSharedFlow()
 
     private val videoId: String = savedStateHandle.get<String>("videoId").orEmpty()
     private val httpFactory = DefaultHttpDataSource.Factory()
@@ -66,19 +85,31 @@ class PlayerViewModel @Inject constructor(
     private var currentQuality: QualityOption? = null
     private var selectedAudio: AudioTrackOption? = null
     private var currentVideo: Video? = null
+    private var channelUrl: String? = null
+    private var channelName: String = ""
+    private var channelAvatar: String? = null
+    private var nextVideoId: String? = null
 
-    init {
-        load()
-        // Status bookmark & daftar playlist reaktif.
-        viewModelScope.launch {
-            library.isSaved(videoId).collect { saved ->
-                _ui.value = _ui.value.copy(isSaved = saved)
+    private val channelFlow = MutableStateFlow<String?>(null)
+
+    private val listener = object : Player.Listener {
+        override fun onPlaybackStateChanged(state: Int) {
+            if (state == Player.STATE_ENDED && appPrefs.isAutoplay()) {
+                nextVideoId?.let { _autoPlayNext.tryEmit(it) }
             }
         }
+    }
+
+    init {
+        player.addListener(listener)
+        load()
+        viewModelScope.launch { library.isSaved(videoId).collect { _ui.value = _ui.value.copy(isSaved = it) } }
+        viewModelScope.launch { library.isLiked(videoId).collect { _ui.value = _ui.value.copy(isLiked = it) } }
+        viewModelScope.launch { library.playlists().collect { _ui.value = _ui.value.copy(playlists = it) } }
+        viewModelScope.launch { appPrefs.autoplay.collect { _ui.value = _ui.value.copy(autoplay = it) } }
         viewModelScope.launch {
-            library.playlists().collect { pls ->
-                _ui.value = _ui.value.copy(playlists = pls)
-            }
+            channelFlow.flatMapLatest { url -> if (url == null) flowOf(false) else library.isSubscribed(url) }
+                .collect { _ui.value = _ui.value.copy(isSubscribed = it) }
         }
     }
 
@@ -86,7 +117,6 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             _ui.value = _ui.value.copy(loading = true, error = null)
             try {
-                // Buka ulang video yg sama (mis. dari mini-player)? Jangan reset player.
                 val sameVideo = nowPlaying.loadedVideoId == videoId && player.currentMediaItem != null
                 val streams = repository.getStreams(videoId)
                 qualities = streams.qualities
@@ -99,9 +129,13 @@ class PlayerViewModel @Inject constructor(
                     thumbnailUrl = "https://img.youtube.com/vi/$videoId/hqdefault.jpg",
                     durationSeconds = streams.durationSeconds
                 )
+                channelUrl = streams.uploaderUrl
+                channelName = streams.uploader
+                channelAvatar = streams.uploaderAvatarUrl
+                channelFlow.value = streams.uploaderUrl
+                nextVideoId = streams.related.firstOrNull()?.id
 
                 if (sameVideo) {
-                    // Pertahankan posisi & status main; restore pilihan terakhir.
                     currentQuality = qualities.firstOrNull { it.label == nowPlaying.qualityLabel } ?: default
                     selectedAudio = audioTracks.firstOrNull { it.label == nowPlaying.audioLabel }
                         ?: audioTracks.firstOrNull { it.isOriginal } ?: audioTracks.firstOrNull()
@@ -110,7 +144,7 @@ class PlayerViewModel @Inject constructor(
                     currentQuality = default
                     switchTo(default)
                     player.playWhenReady = true
-                    currentVideo?.let { library.recordWatch(it) }
+                    if (!appPrefs.isIncognito()) currentVideo?.let { library.recordWatch(it) }
                 }
 
                 currentVideo?.let { nowPlaying.set(it) }
@@ -123,6 +157,7 @@ class PlayerViewModel @Inject constructor(
                     title = streams.title,
                     uploader = streams.uploader,
                     uploaderAvatarUrl = streams.uploaderAvatarUrl,
+                    uploaderUrl = streams.uploaderUrl,
                     viewCount = streams.viewCount,
                     uploadedText = streams.uploadedText,
                     subscriberCount = streams.subscriberCount,
@@ -132,9 +167,18 @@ class PlayerViewModel @Inject constructor(
                     currentAudio = selectedAudio?.label.orEmpty(),
                     audioTracks = audioTracks
                 )
+                loadComments()
             } catch (e: Exception) {
                 _ui.value = _ui.value.copy(loading = false, error = e.message ?: "Gagal memuat video")
             }
+        }
+    }
+
+    private fun loadComments() {
+        viewModelScope.launch {
+            _ui.value = _ui.value.copy(commentsLoading = true)
+            val c = repository.getComments(videoId)
+            _ui.value = _ui.value.copy(comments = c, commentsLoading = false)
         }
     }
 
@@ -148,27 +192,32 @@ class PlayerViewModel @Inject constructor(
 
     fun selectAudio(track: AudioTrackOption) {
         selectedAudio = track
-        val target = currentQuality?.takeIf { it.needsAudio }
-            ?: qualities.firstOrNull { it.needsAudio }
-            ?: currentQuality
-        if (target != null) {
-            currentQuality = target
-            switchTo(target)
-        }
+        val target = currentQuality?.takeIf { it.needsAudio } ?: qualities.firstOrNull { it.needsAudio } ?: currentQuality
+        if (target != null) { currentQuality = target; switchTo(target) }
         nowPlaying.audioLabel = track.label
         nowPlaying.qualityLabel = currentQuality?.label.orEmpty()
-        _ui.value = _ui.value.copy(
-            currentAudio = track.label,
-            currentQuality = currentQuality?.label ?: _ui.value.currentQuality
-        )
+        _ui.value = _ui.value.copy(currentAudio = track.label, currentQuality = currentQuality?.label ?: _ui.value.currentQuality)
     }
 
     fun toggleSave() {
         val video = currentVideo ?: return
+        viewModelScope.launch { if (_ui.value.isSaved) library.unsave(video.id) else library.save(video) }
+    }
+
+    fun toggleLike() {
+        val video = currentVideo ?: return
+        viewModelScope.launch { if (_ui.value.isLiked) library.unlike(video.id) else library.like(video) }
+    }
+
+    fun toggleSubscribe() {
+        val url = channelUrl ?: return
         viewModelScope.launch {
-            if (_ui.value.isSaved) library.unsave(video.id) else library.save(video)
+            if (_ui.value.isSubscribed) library.unsubscribe(url)
+            else library.subscribe(url, channelName, channelAvatar)
         }
     }
+
+    fun setAutoplay(on: Boolean) = appPrefs.setAutoplay(on)
 
     fun addToPlaylist(playlistId: Long) {
         val video = currentVideo ?: return
@@ -177,10 +226,7 @@ class PlayerViewModel @Inject constructor(
 
     fun createPlaylistAndAdd(name: String) {
         val video = currentVideo ?: return
-        viewModelScope.launch {
-            val id = library.createPlaylist(name)
-            library.addToPlaylist(id, video)
-        }
+        viewModelScope.launch { val id = library.createPlaylist(name); library.addToPlaylist(id, video) }
     }
 
     private fun switchTo(q: QualityOption) {
@@ -193,16 +239,12 @@ class PlayerViewModel @Inject constructor(
     }
 
     private fun buildSource(q: QualityOption): MediaSource {
-        val video = ProgressiveMediaSource.Factory(httpFactory)
-            .createMediaSource(MediaItem.fromUri(q.videoUrl))
+        val video = ProgressiveMediaSource.Factory(httpFactory).createMediaSource(MediaItem.fromUri(q.videoUrl))
         val audio = selectedAudio
         return if (q.needsAudio && audio != null) {
-            val audioSource = ProgressiveMediaSource.Factory(httpFactory)
-                .createMediaSource(MediaItem.fromUri(audio.url))
+            val audioSource = ProgressiveMediaSource.Factory(httpFactory).createMediaSource(MediaItem.fromUri(audio.url))
             MergingMediaSource(video, audioSource)
-        } else {
-            video
-        }
+        } else video
     }
 
     private fun pickDefault(qualities: List<QualityOption>): QualityOption? =
@@ -210,7 +252,9 @@ class PlayerViewModel @Inject constructor(
             ?: qualities.firstOrNull { !it.needsAudio }
             ?: qualities.firstOrNull()
 
-    // CATATAN: player TIDAK di-release di sini — singleton, dipakai bersama
-    // PlaybackService biar audio lanjut di background. Berhenti via notifikasi
-    // media atau saat app di-swipe dari recent (lihat PlaybackService).
+    override fun onCleared() {
+        // Listener dilepas (player singleton TIDAK di-release — dipakai background).
+        player.removeListener(listener)
+        super.onCleared()
+    }
 }

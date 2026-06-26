@@ -7,10 +7,12 @@ import androidx.room.RoomDatabase
     entities = [
         WatchHistoryEntity::class,
         SavedVideoEntity::class,
+        LikedVideoEntity::class,
+        SubscriptionEntity::class,
         PlaylistEntity::class,
         PlaylistItemEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class ZtubeDatabase : RoomDatabase() {

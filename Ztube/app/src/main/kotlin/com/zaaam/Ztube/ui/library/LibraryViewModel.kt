@@ -23,6 +23,9 @@ class LibraryViewModel @Inject constructor(
     val saved: StateFlow<List<Video>> =
         library.saved().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val liked: StateFlow<List<Video>> =
+        library.liked().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val playlists: StateFlow<List<PlaylistEntity>> =
         library.playlists().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
