@@ -45,9 +45,23 @@ class AppPrefs @Inject constructor(
         _displayName.value = n
     }
 
+    // ── FYP: ID short yang baru-baru ini ditampilkan (anti-ulang LINTAS relog) ──
+    // Disimpan FIFO (cap SHOWN_CAP). Dipakai getFyp buat exclude → feed beda tiap buka.
+    fun recentlyShownIds(): Set<String> =
+        prefs.getString(KEY_SHOWN, "").orEmpty().split(",").filter { it.isNotBlank() }.toHashSet()
+
+    fun addShownIds(ids: List<String>) {
+        if (ids.isEmpty()) return
+        val cur = prefs.getString(KEY_SHOWN, "").orEmpty().split(",").filter { it.isNotBlank() }
+        val merged = (cur + ids).takeLast(SHOWN_CAP)
+        prefs.edit { putString(KEY_SHOWN, merged.joinToString(",")) }
+    }
+
     private companion object {
         const val KEY_INCOGNITO = "incognito"
         const val KEY_NAME = "display_name"
         const val KEY_AUTOPLAY = "autoplay"
+        const val KEY_SHOWN = "fyp_shown_ids"
+        const val SHOWN_CAP = 150
     }
 }
