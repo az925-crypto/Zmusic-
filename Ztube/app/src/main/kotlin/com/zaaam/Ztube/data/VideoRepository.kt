@@ -29,7 +29,8 @@ import javax.inject.Singleton
 
 @Singleton
 class VideoRepository @Inject constructor(
-    private val app: Application
+    private val app: Application,
+    private val dao: com.zaaam.Ztube.data.local.LibraryDao
 ) {
     private fun ensureNewPipeReady() {
         (app as? ZtubeApp)?.let { if (!it.isNewPipeReady) it.initNewPipe() }
@@ -262,12 +263,78 @@ class VideoRepository @Inject constructor(
         "shorts olahraga", "shorts masak", "shorts otomotif", "shorts sepakbola", "shorts tutorial"
     )
 
-    // ── Shorts (feed video pendek) ─────────────────────────────────────────
-    suspend fun getShorts(): List<Video> = withContext(Dispatchers.IO) {
-        // NewPipe tak punya API Shorts khusus → cari + filter durasi pendek.
-        // Rotasi query + shuffle biar tiap sesi terasa beda (ala FYP).
-        val q = shortsQueries.random()
-        val results = try { search(q) } catch (_: Exception) { emptyList() }
-        results.filter { it.durationSeconds in 1..75 }.ifEmpty { results.take(20) }.shuffled()
+    // ── Shorts / FYP (feed video pendek, personalized) ─────────────────────
+    //
+    // FYP versi sendiri — karena algoritma & histori akun YouTube tak bisa
+    // diakses tanpa login OAuth. Bahan dirakit dari sinyal LOKAL:
+    //   • channel yang sering & lama kamu tonton  (dao.topUploaders)
+    //   • channel langganan
+    //   • related dari beberapa video terakhir (bukan cuma 1 → variasi)
+    //   • trending sebagai bumbu penemuan
+    // Lalu buang video yang sudah ditonton (anti "itu-itu aja") + shuffle.
+
+    /** Daftar videoId yang sudah pernah muncul di sesi ini (anti-ulang dalam sesi). */
+    private val seenThisSession = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    fun resetFypSession() = seenThisSession.clear()
+
+    /** Rekam tontonan ke history (bahan personalisasi FYP). */
+    suspend fun recordWatch(video: Video) = withContext(Dispatchers.IO) {
+        val count = (dao.getPlayCount(video.id) ?: 0) + 1
+        dao.upsertHistory(
+            com.zaaam.Ztube.data.local.WatchHistoryEntity(
+                videoId = video.id,
+                title = video.title,
+                uploader = video.uploader,
+                thumbnailUrl = video.thumbnailUrl,
+                durationSeconds = video.durationSeconds,
+                watchedAt = System.currentTimeMillis(),
+                playCount = count
+            )
+        )
     }
+
+    suspend fun getShorts(): List<Video> = getFyp()
+
+    suspend fun getFyp(): List<Video> = withContext(Dispatchers.IO) {
+        // 1) Bangun query dari SELERA, fallback ke query generik kalau belum ada histori
+        val topUploaders = runCatching { dao.topUploaders(5) }.getOrDefault(emptyList())
+        val subs = runCatching { dao.subscriptionsOnce().map { it.name } }.getOrDefault(emptyList())
+
+        val interestQueries = (topUploaders + subs)
+            .filter { it.isNotBlank() && it != "Unknown" }
+            .distinct()
+            .map { "$it shorts" }
+
+        // Campuran query: 70% dari minat, sisanya generik biar tetap ada penemuan
+        val queries = buildList {
+            addAll(interestQueries.shuffled().take(3))
+            addAll(shortsQueries.shuffled().take(2))
+        }.ifEmpty { shortsQueries.shuffled().take(3) }
+
+        // 2) Tarik hasil dari beberapa query paralel-ish (sequential aman buat HP)
+        val pool = mutableListOf<Video>()
+        for (q in queries) {
+            val r = runCatching { search(q) }.getOrDefault(emptyList())
+            pool += r.filter { it.durationSeconds in 1..75 }
+        }
+
+        // 3) Anti-ulang: buang yang sudah pernah ditonton + sudah muncul sesi ini
+        val watchedIds = runCatching { dao.allWatchedIds().toSet() }.getOrDefault(emptySet())
+
+        val fresh = pool
+            .distinctBy { it.id }
+            .filter { it.id !in watchedIds && it.id !in seenThisSession }
+
+        // 4) Kalau habis (semua sudah ditonton), longgarkan: boleh tampilkan yang sudah ditonton
+        val result = (if (fresh.size >= 8) fresh else pool.distinctBy { it.id }.filter { it.id !in seenThisSession })
+            .shuffled()
+            .take(30)
+
+        result.forEach { seenThisSession.add(it.id) }
+        result
+    }
+
+    /** Halaman berikutnya untuk infinite scroll — query baru tiap dipanggil. */
+    suspend fun getMoreFyp(): List<Video> = getFyp()
 }

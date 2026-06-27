@@ -42,15 +42,41 @@ class ShortsViewModel @Inject constructor(
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
 
     private var currentIndex = -1
+    private var loadingMore = false
 
     private val httpFactory = DefaultHttpDataSource.Factory()
 
     init {
         viewModelScope.launch {
             _loading.value = true
+            repository.resetFypSession()          // mulai sesi FYP baru tiap buka
             _shorts.value = repository.getShorts()
             _loading.value = false
             if (_shorts.value.isNotEmpty()) playAt(0)
+        }
+    }
+
+    /** Dipanggil dari UI saat scroll mendekati ujung — tambah video baru (FYP terus mengalir). */
+    fun loadMoreIfNeeded(currentPosition: Int) {
+        val list = _shorts.value
+        if (loadingMore) return
+        // Trigger saat tinggal 3 video lagi menuju ujung
+        if (currentPosition >= list.size - 3) {
+            loadingMore = true
+            viewModelScope.launch {
+                try {
+                    val more = repository.getMoreFyp()
+                    if (more.isNotEmpty()) {
+                        // gabung + dedup biar tak ada video kembar di feed
+                        val existing = _shorts.value.map { it.id }.toSet()
+                        _shorts.value = _shorts.value + more.filter { it.id !in existing }
+                    }
+                } catch (e: Exception) {
+                    Log.e("ZtubeShorts", "loadMore gagal", e)
+                } finally {
+                    loadingMore = false
+                }
+            }
         }
     }
 
@@ -92,6 +118,14 @@ class ShortsViewModel @Inject constructor(
 
     fun pause() { player.playWhenReady = false }
     fun resume() { player.playWhenReady = true }
+
+    /** Rekam video yang ditonton ke history → jadi bahan FYP makin personal. */
+    fun recordWatch(video: Video) {
+        viewModelScope.launch {
+            runCatching { repository.recordWatch(video) }
+                .onFailure { Log.w("ZtubeShorts", "recordWatch gagal: ${it.message}") }
+        }
+    }
 
     override fun onCleared() {
         player.release()
