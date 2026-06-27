@@ -27,6 +27,10 @@ interface LibraryDao {
     @Query("SELECT uploader FROM watch_history GROUP BY uploader ORDER BY SUM(playCount) DESC, MAX(watchedAt) DESC LIMIT :limit")
     suspend fun topUploaders(limit: Int): List<String>
 
+    // Channel yang BARU ditonton (recency-weighted) — sinyal utama FYP biar nyusul selera.
+    @Query("SELECT uploader FROM watch_history GROUP BY uploader ORDER BY MAX(watchedAt) DESC LIMIT :limit")
+    suspend fun recentUploaders(limit: Int): List<String>
+
     @Query("SELECT videoId FROM watch_history")
     suspend fun allWatchedIds(): List<String>
 

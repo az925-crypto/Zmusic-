@@ -10,7 +10,11 @@ import com.zaaam.Ztube.model.QualityOption
 import com.zaaam.Ztube.model.Video
 import com.zaaam.Ztube.model.VideoStreams
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlin.random.Random
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.ServiceList
@@ -30,8 +34,12 @@ import javax.inject.Singleton
 @Singleton
 class VideoRepository @Inject constructor(
     private val app: Application,
-    private val dao: com.zaaam.Ztube.data.local.LibraryDao
+    private val dao: com.zaaam.Ztube.data.local.LibraryDao,
+    private val prefs: AppPrefs
 ) {
+    // Shorts kini sampai 3 menit (sejak Okt 2024) → JANGAN filter 60/75 dtk (nuke hasil).
+    private val shortMaxSec = 180L
+    private fun isShort(v: Video) = v.durationSeconds in 1..shortMaxSec
     private fun ensureNewPipeReady() {
         (app as? ZtubeApp)?.let { if (!it.isNewPipeReady) it.initNewPipe() }
     }
@@ -180,8 +188,8 @@ class VideoRepository @Inject constructor(
 
             // Panen kandidat FYP dari related (GRATIS — mesin rekomendasi YouTube).
             // Tiap kali user nonton apa pun (player utama / shorts), related-nya yang
-            // berdurasi pendek masuk kolam → FYP makin nyambung tanpa extraction ekstra.
-            related.filter { it.durationSeconds in 1..75 }.forEach { harvestCandidate(it) }
+            // berdurasi short masuk kolam → FYP makin nyambung tanpa extraction ekstra.
+            related.filter { isShort(it) }.forEach { harvestCandidate(it) }
 
             VideoStreams(
                 title = info.name ?: "Video",
@@ -340,43 +348,84 @@ class VideoRepository @Inject constructor(
 
     suspend fun getShorts(): List<Video> = getFyp()
 
-    // FYP dirakit dari 3 sumber, urut prioritas relevansi:
-    //   1) KOLAM RELATED — rekomendasi YouTube dari yang baru kamu tonton (paling nyambung).
-    //   2) Tab SHORTS channel LANGGANAN — shorts asli channel favoritmu (andal, pasti shorts).
-    //   3) PENEMUAN — trending + 1 query generik, biar nggak ngebubble & tetap segar.
-    // Lalu dedup, buang yang sudah ditonton + sudah muncul sesi ini, take(40).
+    // ── FYP: funnel ala YouTube (Covington dkk. 2016) diadaptasi ke scraping ──────
+    //   TAHAP 1 Candidate Generation — kumpulkan dari sinyal PERSISTEN (bukan in-memory):
+    //     • Kolam related (co-watch, dipanen gratis saat nonton)
+    //     • Shorts channel yang BARU ditonton (recency) via search "<channel> shorts"
+    //     • Shorts channel langganan (bonus, andal — dari tab /shorts)
+    //     • Pool EKSPLORASI: trending + query generik
+    //   TAHAP 2/3 Rank + Diversify — buang watched/seen/recently-shown, lalu rakit dgn
+    //     CAP per channel (anti-monokultur "MrBeast doang") + EPSILON-GREEDY (porsi
+    //     eksplorasi biar segar & nggak ngebubble). Tiap sumber di-shuffle (rotasi).
+    //   Hasil dicatat ke recently-shown PERSISTEN → tiap buka/relog/halaman beda.
     suspend fun getFyp(): List<Video> = withContext(Dispatchers.IO) {
         val watched = runCatching { dao.allWatchedIds().toSet() }.getOrDefault(emptySet())
+        val shownBefore = prefs.recentlyShownIds()
 
-        // 1) Kolam related (GRATIS, terbaru-dulu)
-        val pool = relatedPoolSnapshot()
+        // TAHAP 1 — Candidate Generation (paralel biar cepat)
+        val (personalRaw, exploreRaw) = coroutineScope {
+            val recentChannels = runCatching { dao.recentUploaders(6) }.getOrDefault(emptyList())
+                .filter { it.isNotBlank() && it != "Unknown" }
+            val subs = runCatching { dao.subscriptionsOnce() }.getOrDefault(emptyList())
 
-        // 2) Shorts dari channel langganan (punya channelUrl → andal)
-        val subs = runCatching { dao.subscriptionsOnce() }.getOrDefault(emptyList())
-        val channelShorts = mutableListOf<Video>()
-        for (s in subs.take(4)) channelShorts += getChannelShorts(s.channelUrl, 6)
+            val channelJobs = recentChannels.take(4).map { name ->
+                async { runCatching { search("$name shorts") }.getOrDefault(emptyList()) }
+            }
+            val subJobs = subs.take(3).map { s -> async { getChannelShorts(s.channelUrl, 6) } }
+            val trendingJob = async { runCatching { getTrending() }.getOrDefault(emptyList()) }
+            val genericJob = async { runCatching { search(shortsQueries.random()) }.getOrDefault(emptyList()) }
 
-        // 3) Penemuan: trending + 1 query generik, filter durasi pendek
-        val discovery = (
-            runCatching { getTrending() }.getOrDefault(emptyList()) +
-            runCatching { search(shortsQueries.random()) }.getOrDefault(emptyList())
-        ).filter { it.durationSeconds in 1..75 }
+            val channelSearch = channelJobs.awaitAll().flatten().filter { isShort(it) }
+            val subShorts = subJobs.awaitAll().flatten()              // dari tab /shorts → sudah shorts
+            val personal = relatedPoolSnapshot() + channelSearch + subShorts
+            val explore = (trendingJob.await() + genericJob.await()).filter { isShort(it) }
+            personal to explore
+        }
 
-        // Gabung: pool dulu (relevansi), lalu shorts langganan & penemuan diacak ringan.
-        val merged = (pool + channelShorts.shuffled() + discovery.shuffled())
+        fun clean(list: List<Video>, dropShown: Boolean) = list
             .distinctBy { it.id }
-            .filter { it.id !in watched && it.id !in seenThisSession }
+            .filter { it.id !in watched && it.id !in seenThisSession && (!dropShown || it.id !in shownBefore) }
 
-        // Kalau terlalu sedikit (mis. semua sudah ditonton), longgarkan filter watched.
-        val result = (
-            if (merged.size >= 8) merged
-            else (pool + channelShorts + discovery).distinctBy { it.id }.filter { it.id !in seenThisSession }
-        ).take(40)
+        // TAHAP 2/3 — rakit dgn cap per channel + epsilon-greedy
+        var result = assembleFeed(clean(personalRaw, true), clean(exploreRaw, true), 30, 3, 0.3)
+
+        // Fallback: kalau terlalu sedikit (mis. semua sudah pernah dilihat), longgarkan
+        // filter recently-shown biar feed tetap berisi.
+        if (result.size < 8) {
+            result = assembleFeed(clean(personalRaw, false), clean(exploreRaw, false), 30, 3, 0.3)
+        }
 
         result.forEach { seenThisSession.add(it.id) }
+        prefs.addShownIds(result.map { it.id })
         result
     }
 
-    /** Halaman berikutnya untuk infinite scroll — kolam & sinyal dibaca ulang tiap dipanggil. */
+    /**
+     * Re-rank diversity + epsilon-greedy. Tiap slot: peluang [exploreRatio] ambil dari
+     * pool eksplorasi (trending/generik), sisanya dari personal. CAP per channel biar
+     * nggak ada satu channel borong feed (anti "MrBeast doang"). Sumber di-shuffle dulu.
+     */
+    private fun assembleFeed(
+        personal: List<Video>, explore: List<Video>,
+        target: Int, perChannelCap: Int, exploreRatio: Double
+    ): List<Video> {
+        val pers = personal.shuffled().toMutableList()
+        val exp = explore.shuffled().toMutableList()
+        val perChannel = HashMap<String, Int>()
+        val used = HashSet<String>()
+        val out = ArrayList<Video>(target)
+        while (out.size < target && (pers.isNotEmpty() || exp.isNotEmpty())) {
+            val fromExplore = exp.isNotEmpty() && (pers.isEmpty() || Random.nextDouble() < exploreRatio)
+            val pick = if (fromExplore) exp.removeAt(0) else pers.removeAt(0)
+            if (pick.id in used) continue
+            val c = perChannel[pick.uploader] ?: 0
+            if (c >= perChannelCap) continue          // channel sudah penuh jatahnya → lewati
+            used.add(pick.id); perChannel[pick.uploader] = c + 1
+            out.add(pick)
+        }
+        return out
+    }
+
+    /** Halaman berikutnya untuk infinite scroll — sinyal & recently-shown dibaca ulang. */
     suspend fun getMoreFyp(): List<Video> = getFyp()
 }

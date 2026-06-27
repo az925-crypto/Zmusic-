@@ -15,8 +15,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // Konvensi: versionName X.Y.Z -> versionCode XYZ
-        versionCode = 1114
-        versionName = "1.11.4"
+        versionCode = 1115
+        versionName = "1.11.5"
     }
 
     buildTypes {
