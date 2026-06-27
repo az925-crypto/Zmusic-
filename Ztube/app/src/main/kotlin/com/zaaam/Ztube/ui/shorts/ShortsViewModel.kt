@@ -12,6 +12,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import com.zaaam.Ztube.data.AppPrefs
 import com.zaaam.Ztube.data.VideoRepository
 import com.zaaam.Ztube.model.Video
 import com.zaaam.Ztube.model.VideoStreams
@@ -26,7 +27,8 @@ import javax.inject.Inject
 @HiltViewModel
 class ShortsViewModel @Inject constructor(
     application: Application,
-    private val repository: VideoRepository
+    private val repository: VideoRepository,
+    private val prefs: AppPrefs
 ) : AndroidViewModel(application) {
 
     // Player TERPISAH dari player utama (Shorts berdiri sendiri).
@@ -43,6 +45,8 @@ class ShortsViewModel @Inject constructor(
 
     private var currentIndex = -1
     private var loadingMore = false
+    private var refreshing = false
+    private var builtAtWatchCount = -1   // jumlah riwayat saat feed terakhir dibangun
 
     private val httpFactory = DefaultHttpDataSource.Factory()
 
@@ -51,8 +55,37 @@ class ShortsViewModel @Inject constructor(
             _loading.value = true
             repository.resetFypSession()          // mulai sesi FYP baru tiap buka
             _shorts.value = repository.getShorts()
+            builtAtWatchCount = repository.watchedCount()
             _loading.value = false
             if (_shorts.value.isNotEmpty()) playAt(0)
+        }
+    }
+
+    /**
+     * Dipanggil saat tab Shorts kembali aktif. Rebuild feed HANYA kalau ada tontonan
+     * baru sejak terakhir dibangun (biar FYP nyusul selera) DAN user masih di atas
+     * (biar nggak ganggu scroll yang lagi jalan).
+     */
+    fun maybeRefresh(atTop: Boolean) {
+        if (refreshing || !atTop) return
+        viewModelScope.launch {
+            val now = repository.watchedCount()
+            if (now == builtAtWatchCount) return@launch   // nggak ada tontonan baru
+            refreshing = true
+            try {
+                repository.resetFypSession()
+                val fresh = repository.getShorts()
+                if (fresh.isNotEmpty()) {
+                    _shorts.value = fresh
+                    currentIndex = -1
+                    playAt(0)
+                }
+                builtAtWatchCount = now
+            } catch (e: Exception) {
+                Log.e("ZtubeShorts", "maybeRefresh gagal", e)
+            } finally {
+                refreshing = false
+            }
         }
     }
 
@@ -119,8 +152,13 @@ class ShortsViewModel @Inject constructor(
     fun pause() { player.playWhenReady = false }
     fun resume() { player.playWhenReady = true }
 
-    /** Rekam video yang ditonton ke history → jadi bahan FYP makin personal. */
+    /**
+     * Rekam tontonan → bahan FYP makin personal. Dipanggil HANYA setelah short
+     * ditonton beberapa detik (lihat ShortsScreen), dan DI-SKIP saat Mode Samaran
+     * (incognito) — biar sinyal selera bersih & privasi dihormati.
+     */
     fun recordWatch(video: Video) {
+        if (prefs.isIncognito()) return
         viewModelScope.launch {
             runCatching { repository.recordWatch(video) }
                 .onFailure { Log.w("ZtubeShorts", "recordWatch gagal: ${it.message}") }
