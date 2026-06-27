@@ -18,6 +18,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -64,8 +66,19 @@ fun ShortsScreen(viewModel: ShortsViewModel, onVideoClick: (String) -> Unit) {
         shorts.isEmpty() -> ComingSoon("Shorts kosong", "Lagi nggak nemu video pendek. Coba lagi nanti 🎬", Icons.Default.Bolt)
         else -> {
             val pagerState = rememberPagerState(pageCount = { shorts.size })
-            LaunchedEffect(pagerState.currentPage, shorts.size) {
-                viewModel.playAt(pagerState.currentPage)
+
+            // Hanya muat video saat swipe BENAR-BENAR selesai (settledPage), bukan
+            // saat currentPage berubah di tengah scroll. Ini mengh: (a) delay karena
+            // load video transisi yang langsung dibatalkan, dan (b) "double-swipe"
+            // karena trigger ganda saat melewati halaman.
+            LaunchedEffect(pagerState, shorts.size) {
+                snapshotFlow { pagerState.settledPage }
+                    .distinctUntilChanged()
+                    .collect { page ->
+                        viewModel.playAt(page)
+                        viewModel.loadMoreIfNeeded(page)      // FYP mengalir terus
+                        shorts.getOrNull(page)?.let { viewModel.recordWatch(it) }  // rekam selera
+                    }
             }
             // PlayerView di-host SEKALI di level Box, di layer paling BELAKANG. JANGAN
             // taruh di dalam item pager (satu View tak boleh pindah parent antar page →
