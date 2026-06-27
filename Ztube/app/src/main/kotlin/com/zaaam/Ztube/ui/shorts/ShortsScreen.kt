@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -67,18 +68,29 @@ fun ShortsScreen(viewModel: ShortsViewModel, onVideoClick: (String) -> Unit) {
         else -> {
             val pagerState = rememberPagerState(pageCount = { shorts.size })
 
-            // Hanya muat video saat swipe BENAR-BENAR selesai (settledPage), bukan
-            // saat currentPage berubah di tengah scroll. Ini mengh: (a) delay karena
-            // load video transisi yang langsung dibatalkan, dan (b) "double-swipe"
-            // karena trigger ganda saat melewati halaman.
+            // Muat video + infinite scroll saat halaman BENAR-BENAR settle (bukan di
+            // tengah scroll) → hindari delay & double-trigger.
             LaunchedEffect(pagerState, shorts.size) {
                 snapshotFlow { pagerState.settledPage }
                     .distinctUntilChanged()
                     .collect { page ->
                         viewModel.playAt(page)
                         viewModel.loadMoreIfNeeded(page)      // FYP mengalir terus
-                        shorts.getOrNull(page)?.let { viewModel.recordWatch(it) }  // rekam selera
                     }
+            }
+
+            // Rekam selera HANYA kalau short ditonton ≥3 detik (bukan sekadar kelewat
+            // scroll). delay dibatalkan saat pindah page → skip yang cuma dilewati.
+            LaunchedEffect(pagerState.settledPage, shorts.size) {
+                val page = pagerState.settledPage
+                delay(3000)
+                shorts.getOrNull(page)?.let { viewModel.recordWatch(it) }
+            }
+
+            // Pas tab Shorts kembali aktif: rebuild feed kalau ada tontonan baru
+            // (FYP nyusul selera) & user masih di atas (biar nggak ganggu scroll).
+            LaunchedEffect(Unit) {
+                viewModel.maybeRefresh(atTop = pagerState.currentPage == 0)
             }
             // PlayerView di-host SEKALI di level Box, di layer paling BELAKANG. JANGAN
             // taruh di dalam item pager (satu View tak boleh pindah parent antar page →
