@@ -289,8 +289,6 @@ class VideoRepository @Inject constructor(
     /** Daftar videoId yang sudah pernah muncul di sesi ini (anti-ulang dalam sesi). */
     private val seenThisSession = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
-    fun resetFypSession() = seenThisSession.clear()
-
     // Kolam kandidat FYP in-memory (TANPA ubah skema DB — DB pakai destructive
     // migration, nambah tabel = data lokal kehapus saat update). Diisi dari related
     // hasil tiap nonton. Dibatasi 500, urutan = paling baru di belakang.
@@ -358,7 +356,51 @@ class VideoRepository @Inject constructor(
     //     CAP per channel (anti-monokultur "MrBeast doang") + EPSILON-GREEDY (porsi
     //     eksplorasi biar segar & nggak ngebubble). Tiap sumber di-shuffle (rotasi).
     //   Hasil dicatat ke recently-shown PERSISTEN → tiap buka/relog/halaman beda.
+    // ── Serap sinyal dari LIBRARY ke skor selera (video panjang + like + subscribe) ──
+    //
+    // Inti keinginan user: "nonton Minecraft panjang → Shorts jadi Minecraft", plus
+    // subscribe & like ikut mengatur FYP. Skor watch-ratio (live, dari ShortsScreen)
+    // bagus untuk Shorts, TAPI tak menangkap video PANJANG yang ditonton di player
+    // biasa. Di sini kita seed skor dari DB: judul/channel yang ditonton-lama,
+    // di-like, dan disubscribe. Idempоten-ish: dijalankan tiap getFyp, skor di-cap
+    // & decay jadi tak meledak.
+    private suspend fun seedTasteFromLibrary() {
+        // 1) Video yang DITONTON LAMA/berulang (termasuk PANJANG) → topik kuat
+        runCatching { dao.topWatchedTitles(20) }.getOrDefault(emptyList()).forEach { title ->
+            val words = FypFilters.keywordsFromTitle(title)
+            if (words.isNotEmpty()) prefs.recordTaste("", words, 0.8f)
+        }
+        runCatching { dao.recentUploaders(8) }.getOrDefault(emptyList())
+            .filter { it.isNotBlank() && it != "Unknown" }
+            .forEach { prefs.recordTaste(it, emptyList(), 0.8f) }
+
+        // 2) LIKE → sinyal paling sengaja (channel + topik), bobot tinggi
+        runCatching { dao.likedTitles(20) }.getOrDefault(emptyList()).forEach { title ->
+            val words = FypFilters.keywordsFromTitle(title)
+            if (words.isNotEmpty()) prefs.recordTaste("", words, 1.2f)
+        }
+        runCatching { dao.likedUploaders(10) }.getOrDefault(emptyList())
+            .filter { it.isNotBlank() && it != "Unknown" }
+            .forEach { prefs.recordTaste(it, emptyList(), 1.2f) }
+
+        // 3) SUBSCRIBE → channel yang sengaja diikuti, sinyal kuat
+        runCatching { dao.subscriptionsOnce() }.getOrDefault(emptyList()).forEach { sub ->
+            if (sub.name.isNotBlank() && sub.name != "Unknown") {
+                val words = FypFilters.keywordsFromTitle(sub.name)
+                prefs.recordTaste(sub.name, words, 1.0f)
+            }
+        }
+    }
+
+    private var seededThisSession = false
+
+    fun resetFypSession() {
+        seenThisSession.clear()
+        seededThisSession = false
+    }
+
     suspend fun getFyp(): List<Video> = withContext(Dispatchers.IO) {
+        if (!seededThisSession) { seedTasteFromLibrary(); seededThisSession = true }
         val watched = runCatching { dao.allWatchedIds().toSet() }.getOrDefault(emptySet())
         val shownBefore = prefs.recentlyShownIds()
 
