@@ -34,6 +34,18 @@ interface LibraryDao {
     @Query("SELECT title FROM watch_history ORDER BY watchedAt DESC LIMIT :limit")
     suspend fun recentTitles(limit: Int): List<String>
 
+    // Judul video yang DITONTON LAMA/berulang (playCount tinggi) — sinyal kuat selera,
+    // termasuk video PANJANG. Dipakai untuk ekstrak TOPIK ke FYP Shorts.
+    @Query("SELECT title FROM watch_history ORDER BY playCount DESC, watchedAt DESC LIMIT :limit")
+    suspend fun topWatchedTitles(limit: Int): List<String>
+
+    // Judul & uploader dari video yang DI-LIKE — sinyal selera paling sengaja.
+    @Query("SELECT title FROM liked_video ORDER BY likedAt DESC LIMIT :limit")
+    suspend fun likedTitles(limit: Int): List<String>
+
+    @Query("SELECT uploader FROM liked_video GROUP BY uploader ORDER BY MAX(likedAt) DESC LIMIT :limit")
+    suspend fun likedUploaders(limit: Int): List<String>
+
     @Query("SELECT videoId FROM watch_history")
     suspend fun allWatchedIds(): List<String>
 

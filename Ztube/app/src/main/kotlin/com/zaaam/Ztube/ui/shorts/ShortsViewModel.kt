@@ -184,13 +184,27 @@ class ShortsViewModel @Inject constructor(
         } else video
     }
 
-    /** Rekam selera berbobot watch-ratio saat user MENINGGALKAN sebuah short. */
+    /**
+     * Rekam selera dari short yang DITINGGALKAN, berbobot LAMA NONTON ABSOLUT
+     * (bukan ratio bagi durasi yang dulu menghukum video panjang).
+     *
+     *   nonton ≥1 loop penuh ATAU >15 dtk → suka kuat (+2)
+     *   nonton 6–15 dtk                    → minat sedang (+0.5)
+     *   skip <5 dtk                        → kurang minat RINGAN (−0.3, bukan blacklist)
+     */
     fun recordTasteFor(video: Video, dwellMs: Long) {
         if (prefs.isIncognito()) return
-        val durMs = (video.durationSeconds.coerceAtLeast(1)) * 1000f
-        val ratio = (dwellMs / durMs).coerceIn(0f, 1f)
+        val dwellSec = dwellMs / 1000f
+        val durSec = video.durationSeconds.coerceAtLeast(1).toFloat()
+        val loopedFull = dwellSec >= durSec            // short pendek diputar sampai habis (REPEAT_ONE)
+        val strength = when {
+            loopedFull || dwellSec > 15f -> 2.0f
+            dwellSec >= 6f -> 0.5f
+            dwellSec < 5f -> -0.3f
+            else -> 0.2f
+        }
         val words = com.zaaam.Ztube.data.FypFilters.keywordsFromTitle(video.title)
-        prefs.recordTaste(video.uploader, words, ratio)
+        prefs.recordTaste(video.uploader, words, strength)
     }
 
     fun pause() { player.playWhenReady = false }

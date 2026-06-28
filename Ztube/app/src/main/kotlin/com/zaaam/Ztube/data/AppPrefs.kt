@@ -81,21 +81,24 @@ class AppPrefs @Inject constructor(
      * Catat sinyal selera dari satu short yang ditinggalkan.
      * @param ratio dwellMs/durationMs (di-cap 1.0 oleh pemanggil)
      */
-    fun recordTaste(channel: String, titleWords: List<String>, ratio: Float) {
-        val delta = when {
-            ratio >= 0.7f -> 2.0f     // ditonton (hampir) penuh → suka kuat
-            ratio >= 0.3f -> 0.5f     // setengah → minat ringan
-            ratio <  0.2f -> -1.0f    // skip cepat → sinyal negatif
-            else -> 0.2f
-        }
-        // decay ringan tiap pencatatan + tambah delta
+    /**
+     * Catat skor selera. [strength] sudah dihitung pemanggil berdasarkan SINYAL
+     * SEBENARNYA (lama nonton absolut / like / subscribe), BUKAN ratio bagi durasi
+     * (yang dulu menghukum video panjang). Lihat ShortsViewModel.recordTasteFor.
+     *
+     * Konvensi strength:
+     *   +3.0 like, +2.5 subscribe, +2.0 nonton lama (>2 mnt / loop penuh),
+     *   +0.5 nonton sedang, -0.3 skip cepat (RINGAN — skip = kurang minat, BUKAN
+     *   blacklist; tak pernah bikin channel/topik dilarang muncul).
+     */
+    fun recordTaste(channel: String, titleWords: List<String>, strength: Float) {
         val ch = channelScores().mapValues { it.value * DECAY }.toMutableMap()
         if (channel.isNotBlank() && channel != "Unknown")
-            ch[channel] = (ch[channel] ?: 0f) + delta
+            ch[channel] = ((ch[channel] ?: 0f) + strength).coerceIn(SCORE_FLOOR, SCORE_CEIL)
         writeScores(KEY_CH_SCORE, ch)
 
         val kw = keywordScores().mapValues { it.value * DECAY }.toMutableMap()
-        for (w in titleWords) kw[w] = (kw[w] ?: 0f) + delta
+        for (w in titleWords) kw[w] = ((kw[w] ?: 0f) + strength).coerceIn(SCORE_FLOOR, SCORE_CEIL)
         writeScores(KEY_KW_SCORE, kw)
     }
 
@@ -121,5 +124,7 @@ class AppPrefs @Inject constructor(
         const val KEY_KW_SCORE = "fyp_keyword_scores"
         const val SCORE_CAP = 40
         const val DECAY = 0.97f
+        const val SCORE_CEIL = 12f     // batas atas — biar 1 channel tak mendominasi selamanya
+        const val SCORE_FLOOR = -3f    // batas bawah — skip tak menjerumuskan ke negatif dalam (bukan blacklist)
     }
 }

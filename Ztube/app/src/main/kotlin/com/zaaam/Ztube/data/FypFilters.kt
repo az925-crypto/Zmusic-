@@ -107,18 +107,25 @@ object FypFilters {
         "yang","dan","di","ke","dari","ini","itu","untuk","dengan","aku","kamu","saya",
         "gua","gue","lo","lu","ga","gak","nggak","tidak","ada","jadi","biar","kalau","kalo",
         "buat","pas","saat","udah","sudah","lagi","aja","saja","nih","sih","dong","kok","banget",
+        "guys","kita","yuk","part","full","versi",
         // English
         "the","a","an","of","to","in","for","with","on","and","or","my","your","you","i","is",
         "are","this","that","it","at","be","as","vs","how","what","why","when","they","we",
-        // umum di judul clickbait
-        "shorts","short","video","viral","new","official"
+        "best","top","most","get","got","make","made","new","now","day","days","one","only",
+        // ── TAG SPAM / generik khas SHORTS (sumber keyword sampah di logcat) ──
+        "shorts","short","shortvideo","shortsvideo","shortsbeta","shortsfeed","shortsviral",
+        "video","videos","viral","official","fyp","foryou","foryoupage","trending",
+        "subscribe","like","channel","youtube","ytshorts","reels","tiktok",
+        // kata non-topik yang sering jadi keyword nyasar (sumber "intro semua")
+        "intro","outro","montage","trailer","teaser","edit","compilation"
     )
 
     fun keywordsFromTitle(title: String): List<String> =
         title.lowercase()
-            .replace(Regex("[^a-z0-9\\s]"), " ")   // buang simbol/emoji/aksara non-Latin
+            .replace(Regex("[^a-z0-9\\s]"), " ")   // buang simbol/emoji/aksara non-Latin & '#'
             .split(Regex("\\s+"))
-            .filter { it.length in 3..18 && it !in STOPWORDS && !it.all { c -> c.isDigit() } }
+            // min 4 huruf (buang "isn"/"tadc"), bukan angka murni, bukan stopword/tag
+            .filter { it.length in 4..18 && it !in STOPWORDS && !it.all { c -> c.isDigit() } }
             .distinct()
 
     /**
