@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.collectAsState
@@ -79,12 +80,21 @@ fun ShortsScreen(viewModel: ShortsViewModel, onVideoClick: (String) -> Unit) {
                     }
             }
 
-            // Rekam selera HANYA kalau short ditonton ≥3 detik (bukan sekadar kelewat
-            // scroll). delay dibatalkan saat pindah page → skip yang cuma dilewati.
+            // Watch-ratio: ukur berapa lama user nempel di tiap short (dwell).
+            //  • setelah ≥3 dtk → catat ke history (bahan tab Riwayat).
+            //  • saat PINDAH/keluar (effect dibatalkan) → finally hitung dwell aktual
+            //    lalu kirim ke recordTasteFor. Swipe <3 dtk = dwell kecil = sinyal skip.
             LaunchedEffect(pagerState.settledPage, shorts.size) {
                 val page = pagerState.settledPage
-                delay(3000)
-                shorts.getOrNull(page)?.let { viewModel.recordWatch(it) }
+                val startedAt = System.currentTimeMillis()
+                try {
+                    delay(3000)
+                    shorts.getOrNull(page)?.let { viewModel.recordWatch(it) }
+                    awaitCancellation()
+                } finally {
+                    val dwell = System.currentTimeMillis() - startedAt
+                    shorts.getOrNull(page)?.let { viewModel.recordTasteFor(it, dwell) }
+                }
             }
 
             // Pas tab Shorts kembali aktif: rebuild feed kalau ada tontonan baru

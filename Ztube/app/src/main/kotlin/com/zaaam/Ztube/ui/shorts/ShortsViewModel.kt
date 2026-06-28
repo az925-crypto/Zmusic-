@@ -48,6 +48,13 @@ class ShortsViewModel @Inject constructor(
     private var refreshing = false
     private var builtAtWatchCount = -1   // jumlah riwayat saat feed terakhir dibangun
 
+    // Cache hasil getStreams biar swipe tak load dari nol (sumber utama "delay").
+    // videoId -> VideoStreams. Dibatasi kecil (LRU sederhana) biar hemat memori.
+    private val streamCache = object : LinkedHashMap<String, VideoStreams>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, VideoStreams>?) = size > 10
+    }
+    private val prefetching = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
     private val httpFactory = DefaultHttpDataSource.Factory()
 
     init {
@@ -58,6 +65,32 @@ class ShortsViewModel @Inject constructor(
             builtAtWatchCount = repository.watchedCount()
             _loading.value = false
             if (_shorts.value.isNotEmpty()) playAt(0)
+        }
+    }
+
+    /** Ambil stream (pakai cache kalau ada). */
+    private suspend fun streamsFor(videoId: String): VideoStreams {
+        synchronized(streamCache) { streamCache[videoId] }?.let { return it }
+        val s = repository.getStreams(videoId)
+        synchronized(streamCache) { streamCache[videoId] = s }
+        return s
+    }
+
+    /** Prefetch stream video-video TETANGGA (depan) di latar — biar swipe instan. */
+    private fun prefetchAround(index: Int) {
+        val list = _shorts.value
+        // prefetch 2 video ke depan (arah scroll normal)
+        for (offset in 1..2) {
+            val i = index + offset
+            val id = list.getOrNull(i)?.id ?: continue
+            val cached = synchronized(streamCache) { streamCache.containsKey(id) }
+            if (cached || id in prefetching) continue
+            prefetching.add(id)
+            viewModelScope.launch {
+                try { streamsFor(id) }
+                catch (e: Exception) { Log.w("ZtubeShorts", "prefetch $id gagal: ${e.message}") }
+                finally { prefetching.remove(id) }
+            }
         }
     }
 
@@ -119,7 +152,7 @@ class ShortsViewModel @Inject constructor(
         currentIndex = index
         viewModelScope.launch {
             try {
-                val streams = repository.getStreams(list[index].id)
+                val streams = streamsFor(list[index].id)     // pakai cache → instan kalau sudah di-prefetch
                 val source = buildSource(streams) ?: run {
                     Log.w("ZtubeShorts", "playAt $index: tak ada stream tersedia")
                     return@launch
@@ -133,12 +166,14 @@ class ShortsViewModel @Inject constructor(
                 Log.e("ZtubeShorts", "playAt $index gagal", e)
             }
         }
+        prefetchAround(index)                                 // siapkan video berikutnya di latar
     }
 
-    // Kualitas HD: video-only tertinggi (≤1080p) + audio digabung (MergingMediaSource),
-    // bukan muxed 360p yang burik. Pola sama dengan PlayerViewModel.buildSource.
+    // Kualitas HD: ambil resolusi TERTINGGI yang tersedia (qualities urut tinggi→rendah),
+    // bukan cap 1080 yang malah nge-downscale Shorts PORTRAIT (tinggi piksel besar, mis.
+    // 1920). Kalau video-only → gabung audio (MergingMediaSource). Yang kena SABR tetap 360p.
     private fun buildSource(s: VideoStreams): MediaSource? {
-        val q = s.qualities.firstOrNull { it.height in 1..1080 } ?: s.qualities.firstOrNull() ?: return null
+        val q = s.qualities.firstOrNull() ?: return null
         val video = ProgressiveMediaSource.Factory(httpFactory).createMediaSource(MediaItem.fromUri(q.videoUrl))
         val audio = s.audioTracks.firstOrNull { it.isOriginal } ?: s.audioTracks.firstOrNull()
         return if (q.needsAudio && audio != null) {
@@ -147,6 +182,15 @@ class ShortsViewModel @Inject constructor(
                 ProgressiveMediaSource.Factory(httpFactory).createMediaSource(MediaItem.fromUri(audio.url))
             )
         } else video
+    }
+
+    /** Rekam selera berbobot watch-ratio saat user MENINGGALKAN sebuah short. */
+    fun recordTasteFor(video: Video, dwellMs: Long) {
+        if (prefs.isIncognito()) return
+        val durMs = (video.durationSeconds.coerceAtLeast(1)) * 1000f
+        val ratio = (dwellMs / durMs).coerceIn(0f, 1f)
+        val words = com.zaaam.Ztube.data.FypFilters.keywordsFromTitle(video.title)
+        prefs.recordTaste(video.uploader, words, ratio)
     }
 
     fun pause() { player.playWhenReady = false }
