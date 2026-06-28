@@ -52,7 +52,7 @@ fun ShortsScreen(viewModel: ShortsViewModel, onVideoClick: (String) -> Unit) {
         PlayerView(context).apply {
             player = viewModel.player
             useController = false
-            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT   // tampilkan frame UTUH (jangan crop)
         }
     }
 

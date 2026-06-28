@@ -34,6 +34,8 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.HighQuality
@@ -114,6 +116,7 @@ fun PlayerScreen(
     var isFullscreen by remember { mutableStateOf(false) }
     val hideChrome = isFullscreen || inPip
     var showPlaylistDialog by remember { mutableStateOf(false) }
+    var commentsOpen by remember { mutableStateOf(false) }   // komentar default TERTUTUP (ala YouTube)
 
     // Tandai layar Player aktif (buat auto-PiP saat pindah app).
     DisposableEffect(Unit) {
@@ -273,14 +276,30 @@ fun PlayerScreen(
                         ActionPill(Icons.Default.Fullscreen, "Penuh") { isFullscreen = true }
                     }
                 }
-                // Komentar (baca saja)
+                // Komentar (baca saja) — default TERTUTUP, tap header buat buka/tutup.
                 item {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                        Text("Komentar", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
-                        when {
-                            ui.commentsLoading -> Text("Memuat komentar…", style = MaterialTheme.typography.bodySmall, color = TextFaint, modifier = Modifier.padding(top = 8.dp))
-                            ui.comments.isEmpty() -> Text("Komentar tidak tersedia.", style = MaterialTheme.typography.bodySmall, color = TextFaint, modifier = Modifier.padding(top = 8.dp))
-                            else -> ui.comments.take(20).forEach { c -> CommentRow(c) }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                commentsOpen = !commentsOpen
+                                if (commentsOpen) viewModel.loadComments()   // load lazy saat dibuka
+                            },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Komentar", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
+                            Spacer(Modifier.weight(1f))
+                            Icon(
+                                if (commentsOpen) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = if (commentsOpen) "Tutup komentar" else "Buka komentar",
+                                tint = TextFaint
+                            )
+                        }
+                        if (commentsOpen) {
+                            when {
+                                ui.commentsLoading -> Text("Memuat komentar…", style = MaterialTheme.typography.bodySmall, color = TextFaint, modifier = Modifier.padding(top = 8.dp))
+                                ui.comments.isEmpty() -> Text("Komentar tidak tersedia.", style = MaterialTheme.typography.bodySmall, color = TextFaint, modifier = Modifier.padding(top = 8.dp))
+                                else -> ui.comments.take(20).forEach { c -> CommentRow(c) }
+                            }
                         }
                     }
                 }
