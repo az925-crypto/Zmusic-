@@ -368,16 +368,32 @@ class VideoRepository @Inject constructor(
                 .filter { it.isNotBlank() && it != "Unknown" }
             val subs = runCatching { dao.subscriptionsOnce() }.getOrDefault(emptyList())
 
-            val channelJobs = recentChannels.take(4).map { name ->
-                async { runCatching { search("$name shorts") }.getOrDefault(emptyList()) }
+            // ── LANGKAH 3: query TOPIK (dari skor keyword), bukan nama channel ──
+            // Nama channel → muter di channel sama + bawa bahasa channel. Topik →
+            // mengarah ke channel BARU yang kontennya mirip selera.
+            val topicQ = FypFilters.topicQueries(prefs.keywordScores(), max = 3)
+            val topicJobs = topicQ.map { q ->
+                async { runCatching { search(q) }.getOrDefault(emptyList()) }
             }
+            // channel-name search DIPERKECIL jadi cadangan (1 channel terbaru saja),
+            // hanya kalau belum ada sinyal topik (cold start).
+            val channelJobs = if (topicQ.isEmpty())
+                recentChannels.take(2).map { name ->
+                    async { runCatching { search("$name shorts") }.getOrDefault(emptyList()) }
+                } else emptyList()
+
             val subJobs = subs.take(3).map { s -> async { getChannelShorts(s.channelUrl, 6) } }
             val trendingJob = async { runCatching { getTrending() }.getOrDefault(emptyList()) }
             val genericJob = async { runCatching { search(shortsQueries.random()) }.getOrDefault(emptyList()) }
 
+            val topicSearch = topicJobs.awaitAll().flatten().filter { isShort(it) }
             val channelSearch = channelJobs.awaitAll().flatten().filter { isShort(it) }
             val subShorts = subJobs.awaitAll().flatten()              // dari tab /shorts → sudah shorts
-            val personal = relatedPoolSnapshot() + channelSearch + subShorts
+
+            // ── Timbangan: RELATED jadi tulang punggung (fresh, co-watch graf YT) ──
+            // related digandakan porsinya relatif ke search yang lebih jadul.
+            val related = relatedPoolSnapshot()
+            val personal = related + related.take(15) + topicSearch + subShorts + channelSearch
             val explore = (trendingJob.await() + genericJob.await()).filter { isShort(it) }
             personal to explore
         }
@@ -386,17 +402,37 @@ class VideoRepository @Inject constructor(
             .distinctBy { it.id }
             .filter { it.id !in watched && it.id !in seenThisSession && (!dropShown || it.id !in shownBefore) }
 
+        // ── LANGKAH 1: filter bahasa adaptif + bias kesegaran ──────────────────
+        // Script yang "boleh" = yang pernah muncul di judul yang ditonton (+ Latin).
+        // Nonton konten Korea → Korea tetap lolos; kalau tidak pernah → dibuang.
+        val tasteScripts = runCatching {
+            FypFilters.scriptsFromTitles(dao.recentTitles(60))
+        }.getOrDefault(setOf(FypFilters.Script.LATIN))
+
+        fun refine(list: List<Video>): List<Video> =
+            FypFilters.biasFreshness(FypFilters.filterLanguage(list, tasteScripts))
+
         // TAHAP 2/3 — rakit dgn cap per channel + epsilon-greedy
-        var result = assembleFeed(clean(personalRaw, true), clean(exploreRaw, true), 30, 3, 0.3)
+        var result = assembleFeed(
+            refine(clean(personalRaw, true)),
+            refine(clean(exploreRaw, true)),
+            30, 3, 0.3
+        )
 
         // Fallback: kalau terlalu sedikit (mis. semua sudah pernah dilihat), longgarkan
-        // filter recently-shown biar feed tetap berisi.
+        // filter recently-shown DAN kesegaran/bahasa biar feed tetap berisi.
         if (result.size < 8) {
             result = assembleFeed(clean(personalRaw, false), clean(exploreRaw, false), 30, 3, 0.3)
         }
 
         result.forEach { seenThisSession.add(it.id) }
         prefs.addShownIds(result.map { it.id })
+
+        // Diagnostik — biar bisa diverifikasi lewat logcat (jangan nebak).
+        Log.d("ZtubeFyp", "FYP n=${result.size} | related=${relatedPoolSnapshot().size} " +
+            "| topicQ=${FypFilters.topicQueries(prefs.keywordScores(), 3)} " +
+            "| topCh=${prefs.channelScores().entries.sortedByDescending { it.value }.take(3).map { "${it.key}:${"%.1f".format(it.value)}" }} " +
+            "| topKw=${prefs.keywordScores().entries.sortedByDescending { it.value }.take(5).map { it.key }}")
         result
     }
 

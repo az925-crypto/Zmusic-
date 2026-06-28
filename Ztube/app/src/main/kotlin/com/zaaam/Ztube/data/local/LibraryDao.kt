@@ -31,6 +31,9 @@ interface LibraryDao {
     @Query("SELECT uploader FROM watch_history GROUP BY uploader ORDER BY MAX(watchedAt) DESC LIMIT :limit")
     suspend fun recentUploaders(limit: Int): List<String>
 
+    @Query("SELECT title FROM watch_history ORDER BY watchedAt DESC LIMIT :limit")
+    suspend fun recentTitles(limit: Int): List<String>
+
     @Query("SELECT videoId FROM watch_history")
     suspend fun allWatchedIds(): List<String>
 

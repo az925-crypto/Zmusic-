@@ -45,6 +45,60 @@ class AppPrefs @Inject constructor(
         _displayName.value = n
     }
 
+    // ── FYP: SKOR SELERA (watch-ratio) — di prefs, BUKAN DB (nol risiko wipe) ──
+    // Dua peta skor: per-channel & per-keyword. Diperbarui tiap short ditonton,
+    // berbobot watch-ratio (nonton lama = +, skip = −). Decay tiap sesi biar minat
+    // lama meredup (recency). Disimpan sebagai "k:v,k:v" sederhana.
+
+    private fun readScores(key: String): MutableMap<String, Float> {
+        val raw = prefs.getString(key, "").orEmpty()
+        val map = HashMap<String, Float>()
+        for (part in raw.split(",")) {
+            if (part.isBlank()) continue
+            val i = part.lastIndexOf(':')
+            if (i <= 0) continue
+            val k = part.substring(0, i)
+            val v = part.substring(i + 1).toFloatOrNull() ?: continue
+            map[k] = v
+        }
+        return map
+    }
+
+    private fun writeScores(key: String, map: Map<String, Float>) {
+        // simpan hanya yang signifikan, cap jumlah entri biar prefs ramping
+        val top = map.entries
+            .filter { kotlin.math.abs(it.value) >= 0.3f }
+            .sortedByDescending { kotlin.math.abs(it.value) }
+            .take(SCORE_CAP)
+            .joinToString(",") { "${it.key}:${String.format(java.util.Locale.US, "%.2f", it.value)}" }
+        prefs.edit { putString(key, top) }
+    }
+
+    fun channelScores(): Map<String, Float> = readScores(KEY_CH_SCORE)
+    fun keywordScores(): Map<String, Float> = readScores(KEY_KW_SCORE)
+
+    /**
+     * Catat sinyal selera dari satu short yang ditinggalkan.
+     * @param ratio dwellMs/durationMs (di-cap 1.0 oleh pemanggil)
+     */
+    fun recordTaste(channel: String, titleWords: List<String>, ratio: Float) {
+        val delta = when {
+            ratio >= 0.7f -> 2.0f     // ditonton (hampir) penuh → suka kuat
+            ratio >= 0.3f -> 0.5f     // setengah → minat ringan
+            ratio <  0.2f -> -1.0f    // skip cepat → sinyal negatif
+            else -> 0.2f
+        }
+        // decay ringan tiap pencatatan + tambah delta
+        val ch = channelScores().mapValues { it.value * DECAY }.toMutableMap()
+        if (channel.isNotBlank() && channel != "Unknown")
+            ch[channel] = (ch[channel] ?: 0f) + delta
+        writeScores(KEY_CH_SCORE, ch)
+
+        val kw = keywordScores().mapValues { it.value * DECAY }.toMutableMap()
+        for (w in titleWords) kw[w] = (kw[w] ?: 0f) + delta
+        writeScores(KEY_KW_SCORE, kw)
+    }
+
     // ── FYP: ID short yang baru-baru ini ditampilkan (anti-ulang LINTAS relog) ──
     // Disimpan FIFO (cap SHOWN_CAP). Dipakai getFyp buat exclude → feed beda tiap buka.
     fun recentlyShownIds(): Set<String> =
@@ -63,5 +117,9 @@ class AppPrefs @Inject constructor(
         const val KEY_AUTOPLAY = "autoplay"
         const val KEY_SHOWN = "fyp_shown_ids"
         const val SHOWN_CAP = 150
+        const val KEY_CH_SCORE = "fyp_channel_scores"
+        const val KEY_KW_SCORE = "fyp_keyword_scores"
+        const val SCORE_CAP = 40
+        const val DECAY = 0.97f
     }
 }
