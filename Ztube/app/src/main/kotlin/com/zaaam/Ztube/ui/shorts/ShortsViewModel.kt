@@ -169,10 +169,11 @@ class ShortsViewModel @Inject constructor(
         prefetchAround(index)                                 // siapkan video berikutnya di latar
     }
 
-    // Kualitas HD: video-only tertinggi (≤1080p) + audio digabung (MergingMediaSource),
-    // bukan muxed 360p yang burik. Pola sama dengan PlayerViewModel.buildSource.
+    // Kualitas HD: ambil resolusi TERTINGGI yang tersedia (qualities urut tinggi→rendah),
+    // bukan cap 1080 yang malah nge-downscale Shorts PORTRAIT (tinggi piksel besar, mis.
+    // 1920). Kalau video-only → gabung audio (MergingMediaSource). Yang kena SABR tetap 360p.
     private fun buildSource(s: VideoStreams): MediaSource? {
-        val q = s.qualities.firstOrNull { it.height in 1..1080 } ?: s.qualities.firstOrNull() ?: return null
+        val q = s.qualities.firstOrNull() ?: return null
         val video = ProgressiveMediaSource.Factory(httpFactory).createMediaSource(MediaItem.fromUri(q.videoUrl))
         val audio = s.audioTracks.firstOrNull { it.isOriginal } ?: s.audioTracks.firstOrNull()
         return if (q.needsAudio && audio != null) {
