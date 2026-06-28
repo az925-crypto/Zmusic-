@@ -89,6 +89,7 @@ class PlayerViewModel @Inject constructor(
     private var channelName: String = ""
     private var channelAvatar: String? = null
     private var nextVideoId: String? = null
+    private var commentsLoadedFor: String? = null   // komentar di-load lazy, sekali per video
 
     private val channelFlow = MutableStateFlow<String?>(null)
 
@@ -142,7 +143,7 @@ class PlayerViewModel @Inject constructor(
                 } else {
                     selectedAudio = audioTracks.firstOrNull { it.isOriginal } ?: audioTracks.firstOrNull()
                     currentQuality = default
-                    switchTo(default)
+                    switchTo(default, keepPosition = false)   // VIDEO BARU → mulai dari 0 (bukan posisi video lama)
                     player.playWhenReady = true
                     if (!appPrefs.isIncognito()) currentVideo?.let { library.recordWatch(it) }
                 }
@@ -167,14 +168,17 @@ class PlayerViewModel @Inject constructor(
                     currentAudio = selectedAudio?.label.orEmpty(),
                     audioTracks = audioTracks
                 )
-                loadComments()
+                // Komentar TIDAK auto-load — di-load lazy saat user buka (default tertutup, ala YouTube).
             } catch (e: Exception) {
                 _ui.value = _ui.value.copy(loading = false, error = e.message ?: "Gagal memuat video")
             }
         }
     }
 
-    private fun loadComments() {
+    /** Dipanggil dari UI saat user MEMBUKA kolom komentar. Load sekali per video. */
+    fun loadComments() {
+        if (commentsLoadedFor == videoId) return
+        commentsLoadedFor = videoId
         viewModelScope.launch {
             _ui.value = _ui.value.copy(commentsLoading = true)
             val c = repository.getComments(videoId)
@@ -229,12 +233,13 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch { val id = library.createPlaylist(name); library.addToPlaylist(id, video) }
     }
 
-    private fun switchTo(q: QualityOption) {
+    // keepPosition=true → pertahankan posisi (ganti kualitas/audio). false → mulai 0 (video baru).
+    private fun switchTo(q: QualityOption, keepPosition: Boolean = true) {
         val position = player.currentPosition
         val wasPlaying = player.playWhenReady
         player.setMediaSource(buildSource(q))
         player.prepare()
-        player.seekTo(position)
+        if (keepPosition) player.seekTo(position)
         player.playWhenReady = wasPlaying
     }
 
