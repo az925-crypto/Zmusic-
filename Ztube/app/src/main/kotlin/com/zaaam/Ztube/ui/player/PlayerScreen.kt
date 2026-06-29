@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,12 +16,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -203,6 +206,39 @@ fun PlayerScreen(
             contentAlignment = Alignment.Center
         ) {
             AndroidView(factory = { playerView }, modifier = Modifier.fillMaxSize())
+
+            // Gesture: double-tap KIRI = mundur 5 dtk, KANAN = maju 5 dtk.
+            // Single-tap = toggle kontrol. Sisakan strip TENGAH (play/pause) & BAWAH
+            // (seekbar) bebas biar kontrol bawaan tetap bisa dipakai.
+            Row(Modifier.matchParentSize().padding(bottom = 64.dp)) {
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().pointerInput(Unit) {
+                        detectTapGestures(
+                            onDoubleTap = { viewModel.seekBy(-5000) },
+                            onTap = { if (playerView.isControllerFullyVisible) playerView.hideController() else playerView.showController() }
+                        )
+                    }
+                )
+                Spacer(Modifier.width(80.dp).fillMaxHeight())   // tengah: area play/pause
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().pointerInput(Unit) {
+                        detectTapGestures(
+                            onDoubleTap = { viewModel.seekBy(5000) },
+                            onTap = { if (playerView.isControllerFullyVisible) playerView.hideController() else playerView.showController() }
+                        )
+                    }
+                )
+            }
+
+            // Tombol layar penuh di pojok kanan-bawah (saat belum fullscreen).
+            if (!isFullscreen) {
+                IconButton(
+                    onClick = { isFullscreen = true },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                ) {
+                    Icon(Icons.Default.Fullscreen, "Layar penuh", tint = Color.White)
+                }
+            }
 
             if (ui.loading) {
                 CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, strokeWidth = 2.dp, modifier = Modifier.size(40.dp))
