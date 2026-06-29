@@ -221,6 +221,13 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    /** Maju/mundur (double-tap seek). deltaMs negatif = mundur. Dijaga di rentang valid. */
+    fun seekBy(deltaMs: Long) {
+        val dur = player.duration
+        val max = if (dur > 0) dur else Long.MAX_VALUE
+        player.seekTo((player.currentPosition + deltaMs).coerceIn(0L, max))
+    }
+
     fun setAutoplay(on: Boolean) = appPrefs.setAutoplay(on)
 
     fun addToPlaylist(playlistId: Long) {
