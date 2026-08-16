@@ -25,6 +25,16 @@ class LyricsRepository @Inject constructor(
 
     companion object {
         private const val TAG = "ZmusicLyrics"
+
+        // FIX #LYRICS-2: Ganti dari lrclib.net langsung ke endpoint compat-nya
+        // lrcmux.dev (dikonfirmasi dari lrcmux.dev/docs — endpoint ini sengaja
+        // dibuat identik protokolnya sama LRCLIB asli: query param & shape JSON
+        // response sama persis, jadi parsing di bawah TIDAK perlu diubah).
+        // Alasan pindah: lrclib.net kena masalah reachability yang konsisten
+        // dari jaringan Indonesia (banyak device/network beda semua gagal),
+        // sementara lrcmux juga fanout ke provider lain (LRCLIB, NetEase,
+        // Megalobiz dll) jadi coverage-nya lebih luas dari LRCLIB doang.
+        private const val LYRICS_BASE_URL = "https://api.lrcmux.dev/compat/lrclib/api/get"
     }
 
     private val client = baseClient.newBuilder()
@@ -33,16 +43,6 @@ class LyricsRepository @Inject constructor(
         .build()
 
     // ── Lyrics: Fetch via lrcmux (LRCLIB-compatible) ───────────────────────
-
-    // FIX #LYRICS-2: Ganti dari lrclib.net langsung ke endpoint compat-nya
-    // lrcmux.dev (dikonfirmasi dari lrcmux.dev/docs — endpoint ini sengaja
-    // dibuat identik protokolnya sama LRCLIB asli: query param & shape JSON
-    // response sama persis, jadi parsing di bawah TIDAK perlu diubah).
-    // Alasan pindah: lrclib.net kena masalah reachability yang konsisten
-    // dari jaringan Indonesia (banyak device/network beda semua gagal),
-    // sementara lrcmux juga fanout ke provider lain (LRCLIB, NetEase,
-    // Megalobiz dll) jadi coverage-nya lebih luas dari LRCLIB doang.
-    private const val LYRICS_BASE_URL = "https://api.lrcmux.dev/compat/lrclib/api/get"
 
     // FIX #LYRICS-1: Judul dari YouTube (via NewPipeExtractor) sering bawa
     // embel-embel seperti "(Official Music Video)", "[Lyrics]", "(Audio)"
