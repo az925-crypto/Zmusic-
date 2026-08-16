@@ -32,11 +32,56 @@ class LyricsRepository @Inject constructor(
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
 
-    // ── LRCLIB: Fetch Lyrics ───────────────────────────────────────────────
+    // ── Lyrics: Fetch via lrcmux (LRCLIB-compatible) ───────────────────────
+
+    // FIX #LYRICS-2: Ganti dari lrclib.net langsung ke endpoint compat-nya
+    // lrcmux.dev (dikonfirmasi dari lrcmux.dev/docs — endpoint ini sengaja
+    // dibuat identik protokolnya sama LRCLIB asli: query param & shape JSON
+    // response sama persis, jadi parsing di bawah TIDAK perlu diubah).
+    // Alasan pindah: lrclib.net kena masalah reachability yang konsisten
+    // dari jaringan Indonesia (banyak device/network beda semua gagal),
+    // sementara lrcmux juga fanout ke provider lain (LRCLIB, NetEase,
+    // Megalobiz dll) jadi coverage-nya lebih luas dari LRCLIB doang.
+    private const val LYRICS_BASE_URL = "https://api.lrcmux.dev/compat/lrclib/api/get"
+
+    // FIX #LYRICS-1: Judul dari YouTube (via NewPipeExtractor) sering bawa
+    // embel-embel seperti "(Official Music Video)", "[Lyrics]", "(Audio)"
+    // yang TIDAK ada di database LRCLIB. Exact/fuzzy match LRCLIB jadi gagal
+    // walau lagunya sebenarnya tersedia → lirik selalu "tidak ditemukan".
+    private val noiseParenRegex = Regex(
+        """[\(\[][^\)\]]*(official|music\s*video|lyrics?|visualizer|audio|video|mv|hd|4k|remaster(ed)?|full\s*album|clip)[^\)\]]*[\)\]]""",
+        RegexOption.IGNORE_CASE
+    )
+    private val noiseTrailingRegex = Regex(
+        """\s*[-–|]\s*(official\s*)?(music\s*video|lyrics?|audio|video)\s*$""",
+        RegexOption.IGNORE_CASE
+    )
+    private val extraSpaceRegex = Regex("""\s{2,}""")
+
+    private fun cleanForSearch(text: String): String =
+        text
+            .replace(noiseParenRegex, "")
+            .replace(noiseTrailingRegex, "")
+            .replace(extraSpaceRegex, " ")
+            .trim()
 
     suspend fun getLyrics(title: String, artist: String): Lyrics? = withContext(Dispatchers.IO) {
+        val cleanedTitle = cleanForSearch(title).ifBlank { title }
+        val cleanedArtist = cleanForSearch(artist).ifBlank { artist }
+
+        // Coba versi yang sudah dibersihkan dulu. Kalau gagal DAN memang ada
+        // perubahan dari teks asli, coba lagi pakai judul/artist mentah
+        // sebagai fallback (jaga-jaga cleaning-nya kebablasan motong sesuatu
+        // yang justru dibutuhkan LRCLIB).
+        fetchLyrics(cleanedTitle, cleanedArtist)
+            ?: if (cleanedTitle != title || cleanedArtist != artist) {
+                fetchLyrics(title, artist)
+            } else null
+    }
+
+    private suspend fun fetchLyrics(title: String, artist: String): Lyrics? = withContext(Dispatchers.IO) {
         try {
-            val url = "https://lrclib.net/api/get?" +
+            val url = "$LYRICS_BASE_URL?" +
                     "artist_name=${Uri.encode(artist)}&track_name=${Uri.encode(title)}"
 
             val request = Request.Builder()
