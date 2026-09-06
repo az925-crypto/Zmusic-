@@ -1,8 +1,0 @@
-<resources>
-    <!-- Tema host untuk Compose (tanpa action bar). Warna asli diatur di ZtubeTheme. -->
-    <style name="Theme.Ztube" parent="android:Theme.Material.NoActionBar">
-        <item name="android:statusBarColor">#0B0A0F</item>
-        <item name="android:navigationBarColor">#0B0A0F</item>
-        <item name="android:windowBackground">#0B0A0F</item>
-    </style>
-</resources>

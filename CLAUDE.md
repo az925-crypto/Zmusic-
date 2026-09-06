@@ -12,7 +12,7 @@ Dibangun solo, di-build dari HP (AndroidIDE/Termux). Build itu lambat (5–15 me
 jadi **utamakan perubahan yang aman & terverifikasi** daripada eksperimen besar yang gampang gagal.
 
 - Package: `com.zaaam.Zmusic`
-- versionName: `2.2.2`
+- versionName: `2.2.7`
 - minSdk 26 · targetSdk 35 · compileSdk 35
 
 ---
@@ -25,7 +25,7 @@ jadi **utamakan perubahan yang aman & terverifikasi** daripada eksperimen besar 
 | UI | Jetpack Compose + Material3 |
 | DI | Hilt 2.51 |
 | Player | Media3 / ExoPlayer 1.4.1 |
-| Sumber musik | NewPipeExtractor v0.26.3 (YouTube) — lihat `NEWPIPE-EXTRACTOR.md` |
+| Sumber musik | NewPipeExtractor v0.26.5 (YouTube) — lihat `NEWPIPE-EXTRACTOR.md` |
 | DB lokal | Room 2.6.1 |
 | HTTP | OkHttp 4.12.0 (satu `@Singleton` di `di/AppModule.kt`) |
 | Gambar | Coil 2.x (singleton di-set di `ZmusicApp`) |
@@ -51,7 +51,7 @@ data/
 util/
   QueueManager.kt       → antrean + shuffle + moveItem (drag-reorder)
   AudioDownloadManager  → unduh offline
-  EqualizerManager, SleepTimerManager, DailyMixGenerator, Extensions.kt
+  EqualizerManager, SleepTimerManager (fade-out 15d), DailyMixGenerator, Extensions.kt
 ui/
   player/PlayerScreen.kt + PlayerViewModel.kt  → layar terbesar & terpenting
   home, search, library, settings, stats, mood, artist, explore,
@@ -112,7 +112,7 @@ Ada implementasi poToken lengkap (WebView BotGuard) di:
 Jadi mesin ini standby — baru relevan kalau upgrade NewPipeExtractor ke versi yang mengaktifkan
 jalur web client. `PoTokenResult` constructor = `(visitorData, playerToken, streamToken)`.
 
-> **Update v0.26.3:** workaround SABR internal (pindah player client otomatis) bikin audio-only
+> **Update v0.26.3 - v0.26.5:** workaround SABR internal (pindah player client otomatis) bikin audio-only
 > sering balik **tanpa** poToken. Mesin poToken tetap standby sebagai cadangan. Detail lengkap di
 > `NEWPIPE-EXTRACTOR.md` (referensi tunggal untuk Zmusic & Ztube).
 

@@ -64,9 +64,11 @@ Fokus pada PR yang menyangkut SABR/poToken/stream. Nomor PR lebih reliable darip
 | **v0.26.0** | BREAKING: `Service.getMediaCapabilities()` kembalikan `Set` (bukan `List`). `AccountTerminatedException` |
 | **v0.26.1** | Fix fetching duration for items |
 | **v0.26.2** | Fallback playlist uploader; fix related videos duration/livestream; fix SoundCloud comments crash |
-| **v0.26.3** (9 Jun 2026, **terbaru**) | **Workaround SABR enforcement dengan player client lain** (#1508); pakai formats **xTags** untuk tipe track audio (#1504); fix ekstraksi item playlist (#1503); fix Bandcamp search (#1493) |
+| **v0.26.3** | **Workaround SABR enforcement dengan player client lain** (#1508); pakai formats **xTags** untuk tipe track audio (#1504); fix ekstraksi item playlist (#1503); fix Bandcamp search (#1493) |
+| **v0.26.4** | Fix YouTube playlist continuations (#1518); status edit komentar; bump deps OkHttp & protobuf |
+| **v0.26.5** (15 Agu 2026, **terbaru**) | Hotfix live streams media.ccc.de (#1533) |
 
-### Apa arti v0.26.3 (paling penting)
+### Apa arti v0.26.3 - v0.26.5 (paling penting)
 Dari pengumuman NewPipe app yang ship v0.26.3:
 > "Memperbaiki masalah akibat YouTube memberlakukan SABR, **kecuali video anak-anak** (limitasi
 > workaround). Yang paling kentara: resolusi video hilang, tidak ada audio stream terpisah, dan
@@ -85,7 +87,7 @@ TeamNewPipe (butuh implementasi penuh, belum selesai).
 ### libs.versions.toml
 ```toml
 [versions]
-newpipe-extractor = "v0.26.3"
+newpipe-extractor = "v0.26.5"
 
 [libraries]
 newpipe-extractor = { group = "com.github.TeamNewPipe", name = "NewPipeExtractor", version.ref = "newpipe-extractor" }
@@ -94,8 +96,6 @@ newpipe-extractor = { group = "com.github.TeamNewPipe", name = "NewPipeExtractor
 ### app/build.gradle.kts
 ```kotlin
 implementation(libs.newpipe.extractor)
-// atau hardcode (pastikan SAMA dengan toml — jangan beda sumber kebenaran):
-// implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.26.3")
 ```
 
 ### settings.gradle.kts — JitPack repo wajib ada
@@ -339,7 +339,7 @@ Fallback mati total → saatnya poToken (§8) atau pindah ekstraksi ke backend (
    - v0.25.0: date parsing (`DateWrapper(Calendar)` dihapus)
    - v0.26.0: `getMediaCapabilities()` → `Set`
    - v0.26.2 → v0.26.3: **tidak ada breaking change** (aman).
-2. Ubah versi di **dua tempat** (toml + build.gradle.kts) — jangan beda.
+2. Ubah versi di toml (`gradle/libs.versions.toml`) — `app/build.gradle.kts` otomatis merefer via `libs.newpipe.extractor`.
 3. Build → test logcat **beberapa video berbeda** (jangan satu doang; hasil bisa beda per video/region).
 4. **Jangan hapus** fallback muxed & poToken provider saat upgrade — keduanya tetap berguna
    (video anak-anak tetap 360p; provider standby).
@@ -365,18 +365,18 @@ Zmusic & Ztube — pakai untuk tools pribadi, sadari risikonya.
 ## 12. Ringkasan Cepat per Project
 
 **Zmusic (audio)**
-- Target versi: `v0.26.3`
+- Target versi: `v0.26.5`
 - Pola: audio-first → muxed fallback (kode existing sudah benar, tinggal bump versi)
 - Setelah upgrade: cek `totalAudio>0` balik = kuota hemat lagi
 - Pertahankan: muxed fallback, `setTrackTypeDisabled(VIDEO)`, logging
 
 **Ztube (video)**
-- Target versi: `v0.26.3` dari awal
+- Target versi: `v0.26.5`
 - Pola: video-first → ambil `videoStreams` resolusi tertinggi → muxed 360p fallback
 - MVP: muxed 360p sudah cukup. HD (720p+) = videoOnly+audio merge / DASH, tahap lanjut
 - Bawa logging diagnostik yang sama sejak hari pertama
 
 ---
 
-*Terakhir diperbarui mengacu NewPipeExtractor v0.26.3 (9 Jun 2026). Saat YouTube berubah lagi,
+*Terakhir diperbarui mengacu NewPipeExtractor v0.26.5 (15 Agu 2026). Saat YouTube berubah lagi,
 update tabel §3 dan cek apakah pola fallback masih relevan.*

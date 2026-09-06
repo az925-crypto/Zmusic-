@@ -41,10 +41,18 @@ class SleepTimerManager @Inject constructor() {
     /** Emit saat timer habis — diobserve MusicService untuk pause player. */
     val timerFinished: SharedFlow<Unit> = _timerFinished.asSharedFlow()
 
+    private val _volumeMultiplier = MutableStateFlow(1.0f)
+    /** Multiplier volume (1.0f -> 0.0f) saat memasuki detik-detik terakhir timer. */
+    val volumeMultiplier: StateFlow<Float> = _volumeMultiplier.asStateFlow()
+
     // ── Internal ──────────────────────────────────────────────────────────
 
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     private var timerJob: Job? = null
+
+    companion object {
+        private const val FADE_OUT_DURATION_MS = 15_000L
+    }
 
     // ── Public API ────────────────────────────────────────────────────────
 
@@ -58,6 +66,7 @@ class SleepTimerManager @Inject constructor() {
         val totalMs = minutes * 60_000L
         _remainingMs.value = totalMs
         _isActive.value = true
+        _volumeMultiplier.value = 1.0f
 
         timerJob = scope.launch {
             var remaining = totalMs
@@ -65,11 +74,19 @@ class SleepTimerManager @Inject constructor() {
                 delay(1_000L)
                 remaining -= 1_000L
                 _remainingMs.value = remaining.coerceAtLeast(0L)
+
+                if (remaining <= FADE_OUT_DURATION_MS) {
+                    val progress = (remaining.toFloat() / FADE_OUT_DURATION_MS).coerceIn(0f, 1f)
+                    _volumeMultiplier.value = progress
+                } else {
+                    _volumeMultiplier.value = 1.0f
+                }
             }
             // Waktu habis → emit signal ke MusicService
             _isActive.value = false
             _remainingMs.value = null
             _timerFinished.tryEmit(Unit)
+            _volumeMultiplier.value = 1.0f
         }
     }
 
@@ -79,6 +96,7 @@ class SleepTimerManager @Inject constructor() {
         timerJob = null
         _isActive.value = false
         _remainingMs.value = null
+        _volumeMultiplier.value = 1.0f
     }
 }
 

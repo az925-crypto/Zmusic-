@@ -602,10 +602,17 @@ class MusicService : MediaSessionService() {
         }
 
         serviceScope.launch {
+            sleepTimerManager.volumeMultiplier.collect { multiplier ->
+                player.volume = multiplier.coerceIn(0f, 1f)
+            }
+        }
+
+        serviceScope.launch {
             sleepTimerManager.timerFinished.collect {
                 if (player.isPlaying) {
                     player.pause()
                 }
+                player.volume = 1.0f
             }
         }
 
