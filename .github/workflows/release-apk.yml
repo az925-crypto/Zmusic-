@@ -75,8 +75,8 @@ jobs:
           ALIGNED="app/build/outputs/apk/release/zmusic-$TAG-aligned.apk"
           SIGNED="app/build/outputs/apk/release/zmusic-$TAG-release-signed.apk"
           "$BT/zipalign" -p -f 4 "$UNSIGNED" "$ALIGNED"
-          "$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass:pass:android \
-            --key-pass:pass:android --ks-key-alias trial --out "$SIGNED" "$ALIGNED"
+          "$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass pass:android \
+            --key-pass pass:android --ks-key-alias trial --out "$SIGNED" "$ALIGNED"
           "$BT/apksigner" verify --print-certs "$SIGNED"
           ls -lh app/build/outputs/apk/release/
           echo "SIGNED_APK=$SIGNED" >> "$GITHUB_ENV"
