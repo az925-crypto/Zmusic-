@@ -12,15 +12,6 @@ plugins {
 // StringFog via buildscript classpath (mavenCentral 5.2.0) — bukan via portal
 apply(plugin = "stringfog")
 
-// Firebase: plugin google-services HANYA di-apply kalau google-services.json ADA.
-// Plugin ini menggagalkan build kalau di-apply tanpa file itu — jadi JANGAN ditaruh
-// di blok plugins{} di atas. CI/debug (tanpa file) tetap build; Firebase jadi inert
-// di runtime (lihat AnalyticsManager yang nge-guard FirebaseApp.getApps()).
-// File ditaruh user di app/google-services.json (di-generate dari Firebase Console).
-if (file("google-services.json").exists()) {
-    apply(plugin = "com.google.gms.google-services")
-}
-
 android {
     namespace = "com.zaaam.Zmusic"
     compileSdk = 35
@@ -158,11 +149,6 @@ dependencies {
 
     // StringFog xor runtime — wajib untuk decrypt di release
     implementation(libs.stringfog.xor)
-
-    // Firebase Analytics (versi diatur Firebase BoM). Lihat AnalyticsManager —
-    // dependency aman ada walau google-services.json belum dipasang (inert).
-    implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.analytics)
 
     debugImplementation(libs.androidx.ui.tooling)
 }

@@ -18,7 +18,6 @@ class SettingsRepository @Inject constructor(
     companion object {
         private const val KEY_FLOATING_BUBBLE  = "floating_bubble_enabled"
         private const val KEY_MAX_CACHE_MB      = "max_cache_mb"
-        private const val KEY_ANALYTICS_ENABLED = "analytics_enabled"
         const val DEFAULT_MAX_CACHE_MB          = 512   // 512 MB default
         val CACHE_SIZE_OPTIONS                  = listOf(256, 512, 1024, 2048) // MB
     }
@@ -51,21 +50,5 @@ class SettingsRepository @Inject constructor(
     }
 
     fun getMaxCacheMb(): Int = prefs.getInt(KEY_MAX_CACHE_MB, DEFAULT_MAX_CACHE_MB)
-
-    // ── Statistik Anonim (Firebase Analytics) ─────────────────────────────
-    // Default TRUE (opt-out): pengumpulan aktif kecuali user mematikannya.
-
-    private val _analyticsEnabled = MutableStateFlow(
-        prefs.getBoolean(KEY_ANALYTICS_ENABLED, true)
-    )
-    val analyticsEnabled: StateFlow<Boolean> = _analyticsEnabled.asStateFlow()
-
-    fun setAnalyticsEnabled(enabled: Boolean) {
-        prefs.edit { putBoolean(KEY_ANALYTICS_ENABLED, enabled) }
-        _analyticsEnabled.value = enabled
-    }
-
-    fun isAnalyticsEnabled(): Boolean =
-        prefs.getBoolean(KEY_ANALYTICS_ENABLED, true)
 }
 

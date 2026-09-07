@@ -149,6 +149,10 @@ Tema gelap berlapis + aksen yang **menyerap warna dari cover lagu**.
 - **Hati-hati hapus import "tak terpakai":** `getValue`/`setValue` dipakai diam-diam oleh sintaks
   delegasi `by` (collectAsState). Jangan dibuang.
 - Setelah refactor file penting (terutama MusicService), **konfirmasi musik masih bunyi** sebelum lanjut.
+- **App tanpa tracking.** Firebase Analytics dihapus TOTAL (`analytics/AnalyticsManager.kt`,
+  `app/google-services.json`, toggle "Kirim statistik anonim" + section Privasi di Settings,
+  deps Firebase BoM + plugin `google-services`). Jangan tambah SDK analytics/tracking baru
+  tanpa keputusan eksplisit.
 
 ---
 
@@ -196,6 +200,9 @@ terpusat di token `PageBgPlum` (ZmusicTheme.kt). Empty state Stats/Trending paka
   di `app/build.gradle.kts`. `release-apk.yml` SELALU **trial-signed** (keystore
   sekali-pakai di runner via `keytool` + `zipalign`/`apksigner`) — bisa sideload,
   BUKAN kunci resmi.
+- **Secret tak boleh ke-commit:** `.gitignore` menolak `app/google-services.json` +
+  `*.jks`/`*.keystore` (google-services.json pernah bocor ke repo). Jangan `git add -f`;
+  signing resmi tetap lewat env Secrets CI seperti di atas.
 - CI men-strip DUA baris Termux dari `gradle.properties` via `sed`
   (`aapt2FromMavenOverride` + `org.gradle.java.home`); file di repo JANGAN dihapus
   (build HP butuh keduanya). Kalau tambah override lokal baru, tambahkan juga
