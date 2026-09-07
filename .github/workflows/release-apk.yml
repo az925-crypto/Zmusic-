@@ -1,0 +1,91 @@
+name: Build Release APK (R8 + StringFog)
+
+# Rilis uji-coba: assembleRelease + sign trial keystore + upload artifact.
+# Release GitHub dibuat manual via `gh release create` setelah APK terverifikasi.
+# (APK trial-signed: bisa dipasang sideload, BUKAN kunci rilis resmi.)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag rilis (misal v2.2.8)'
+        required: true
+        default: 'v2.2.8'
+  push:
+    tags: ['v*']
+
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle (dengan cache)
+        uses: gradle/actions/setup-gradle@v4
+
+      # gradle.properties berisi override khusus Termux yang tidak ada di runner:
+      # - android.aapt2FromMavenOverride (path /usr/bin/aapt2 tidak ada di CI)
+      # - org.gradle.java.home (path JDK Termux tidak ada di CI)
+      # Hapus keduanya di sini saja; file di repo tetap utuh supaya build HP jalan.
+      - name: Hapus override khusus Termux
+        run: |
+          sed -i '/aapt2FromMavenOverride/d' gradle.properties
+          sed -i '/org.gradle.java.home/d' gradle.properties
+          cat gradle.properties
+
+      - name: Build release APK
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+
+      # Signing trial: keystore sekali-pakai di runner, hanya agar APK bisa
+      # dipasang sideload untuk uji. Kunci rilis resmi TETAP via Secrets ZMUSIC_*.
+      - name: Sign APK dengan trial keystore
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -e
+          echo "tag: $TAG"
+          KEYSTORE=/tmp/trial-release.jks
+          keytool -genkeypair -v -keystore "$KEYSTORE" -alias trial \
+            -keyalg RSA -keysize 2048 -validity 3650 \
+            -storepass android -keypass android \
+            -dname "CN=Zmusic Trial, OU=Dev, O=Zmusic, L=ID, ST=ID, C=ID"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "build-tools: $BT"
+          # Pilih APK unsigned bila ada, kalau tidak ambil APK pertama.
+          # Gagal eksplisit bila direktori kosong agar tidak lanjut dengan input kosong.
+          UNSIGNED=$(ls app/build/outputs/apk/release/*unsigned*.apk 2>/dev/null | head -1)
+          if [ -z "$UNSIGNED" ]; then
+            UNSIGNED=$(ls app/build/outputs/apk/release/*.apk 2>/dev/null | head -1)
+          fi
+          if [ -z "$UNSIGNED" ]; then
+            echo "ERROR: tidak ada APK di app/build/outputs/apk/release/"
+            ls -la app/build/outputs/apk/release/ || true
+            exit 1
+          fi
+          echo "input: $UNSIGNED"
+          ALIGNED="app/build/outputs/apk/release/zmusic-$TAG-aligned.apk"
+          SIGNED="app/build/outputs/apk/release/zmusic-$TAG-release-signed.apk"
+          "$BT/zipalign" -p -f 4 "$UNSIGNED" "$ALIGNED"
+          "$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass:pass:android \
+            --key-pass:pass:android --ks-key-alias trial --out "$SIGNED" "$ALIGNED"
+          "$BT/apksigner" verify --print-certs "$SIGNED"
+          ls -lh app/build/outputs/apk/release/
+          echo "SIGNED_APK=$SIGNED" >> "$GITHUB_ENV"
+
+      - name: Upload release APK + mapping
+        uses: actions/upload-artifact@v4
+        with:
+          name: zmusic-release-apk-${{ inputs.tag || github.ref_name }}
+          path: |
+            app/build/outputs/apk/release/zmusic-*-release-signed.apk
+            app/build/outputs/mapping/release/mapping.txt
+          retention-days: 30

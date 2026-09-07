@@ -6,17 +6,25 @@ Batch 1–5) + dokumentasi.
 
 ## Build otomatis (GitHub Actions)
 
-Setiap push ke `main`/`claude/**` memicu workflow **Build APK Zmusic**
-(`.github/workflows/build-apk.yml`):
+Workflow **Build APK Zmusic** (`.github/workflows/build-apk.yml`) jalan tiap
+push ke `main`/`claude/**`:
 
 1. Buka tab **Actions** → pilih run terbaru.
 2. Tunggu hijau (±10–20 menit), lalu unduh dari bagian **Artifacts**:
    - `zmusic-debug-apk` — langsung bisa di-install untuk dites.
-   - `zmusic-release-unsigned-apk` — hasil R8/minify (belum ditandatangani,
-     perlu signing dulu kalau mau di-install).
 
-> Build dari HP (AndroidIDE/Termux) tetap jalan — override aapt2 di
-> `gradle.properties` dipertahankan dan hanya di-strip saat build CI.
+Rilis `2.2.8` (R8/minify + StringFog) dibuat lewat workflow terpisah
+**Build Release APK** (`.github/workflows/release-apk.yml`):
+
+1. Tab **Actions** → **Build Release APK** → **Run workflow**, isi tag
+   (misal `v2.2.8`) — atau push tag `v*`.
+2. Unduh artifact `zmusic-release-apk-<tag>` (±30 hari): APK
+   **trial-signed** (sudah bisa sideload langsung) + `mapping.txt`.
+   Ini kunci uji-coba, bukan kunci rilis resmi.
+
+> Build dari HP (AndroidIDE/Termux) tetap jalan — override Termux di
+> `gradle.properties` (`aapt2FromMavenOverride`, `org.gradle.java.home`)
+> dipertahankan dan hanya di-strip saat build CI.
 
 ## Isi repo
 

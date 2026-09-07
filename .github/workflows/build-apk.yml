@@ -27,12 +27,16 @@ jobs:
       - name: Setup Gradle (dengan cache)
         uses: gradle/actions/setup-gradle@v4
 
-      # gradle.properties berisi override aapt2 khusus build dari HP (Termux:
-      # android.aapt2FromMavenOverride=/usr/bin/aapt2). Path itu tidak ada di
-      # runner CI — hapus barisnya di sini saja; file di repo tetap utuh
-      # supaya build di HP tetap jalan.
-      - name: Hapus override aapt2 khusus Termux
-        run: sed -i '/aapt2FromMavenOverride/d' gradle.properties
+      # gradle.properties berisi override khusus build dari HP (Termux) yang
+      # tidak ada di runner CI:
+      # - android.aapt2FromMavenOverride=/usr/bin/aapt2
+      # - org.gradle.java.home=<JDK Termux>
+      # Hapus barisnya di sini saja; file di repo tetap utuh supaya build HP jalan.
+      - name: Hapus override khusus Termux
+        run: |
+          sed -i '/aapt2FromMavenOverride/d' gradle.properties
+          sed -i '/org.gradle.java.home/d' gradle.properties
+          cat gradle.properties
 
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon --stacktrace

@@ -74,3 +74,8 @@
 # ── Compose Runtime (state restoration) ──────────────────────────────────────
 -keep class androidx.compose.runtime.** { *; }
 -dontwarn androidx.compose.**
+
+# ── StringFog — jangan strip decryptor ────────────────────────────────────────
+-keep class com.github.megatronking.stringfog.xor.** { *; }
+-keep class * implements com.github.megatronking.stringfog.IStringFog { *; }
+-dontwarn com.github.megatronking.stringfog.**

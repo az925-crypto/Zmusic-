@@ -21,6 +21,8 @@ kotlinx-serialization = "1.7.3"
 kotlinx-coroutines = "1.8.0"
 desugar = "2.0.4"
 palette = "1.0.0"
+stringfog = "5.2.0"
+stringfog-xor = "5.0.0"
 appcompat = "1.7.0"
 glance = "1.1.0"
 junit = "4.13.2"
@@ -75,6 +77,10 @@ androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-co
 # Firebase — pakai BoM supaya artifact analytics tidak perlu versi eksplisit
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebase-bom" }
 firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics" }
+stringfog-xor = { group = "com.github.megatronking.stringfog", name = "xor", version.ref = "stringfog-xor" }
+# Catatan: gradle-plugin StringFog dipakai via buildscript classpath di root
+# build.gradle.kts (tak bisa pakai version catalog di sana) — versinya WAJIB
+# sama dengan [versions].stringfog di atas.
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

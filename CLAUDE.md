@@ -12,7 +12,7 @@ Dibangun solo, di-build dari HP (AndroidIDE/Termux). Build itu lambat (5–15 me
 jadi **utamakan perubahan yang aman & terverifikasi** daripada eksperimen besar yang gampang gagal.
 
 - Package: `com.zaaam.Zmusic`
-- versionName: `2.2.7`
+- versionName: `2.2.8` · versionCode `228` (konvensi X.Y.Z → XYZ, WAJIB naik tiap rilis)
 - minSdk 26 · targetSdk 35 · compileSdk 35
 
 ---
@@ -31,8 +31,10 @@ jadi **utamakan perubahan yang aman & terverifikasi** daripada eksperimen besar 
 | Gambar | Coil 2.x (singleton di-set di `ZmusicApp`) |
 | Warna dominan | androidx.palette |
 | AGP | 8.12.0 |
+| Rilis | R8 (`isMinifyEnabled` + `isShrinkResources=true`) + StringFog xor (`fogPackages = com.zaaam.Zmusic` saja) |
+| Obfuscation | StringFog plugin `5.2.0` / xor runtime `5.0.0` |
 
-> Versi tunggal sumber kebenaran: `gradle/libs.versions.toml`. Jangan hardcode versi berbeda di `app/build.gradle.kts`.
+> Versi tunggal sumber kebenaran: `gradle/libs.versions.toml`. Jangan hardcode versi berbeda di `app/build.gradle.kts`. Pengecualian satu-satunya: StringFog plugin+runtime juga dicatat di blok `buildscript` root `build.gradle.kts` (tak bisa baca version catalog di sana) — kalau naikkan versi, ubah di DUA tempat dan jaga tetap sama.
 
 ---
 
@@ -160,9 +162,9 @@ Tema gelap berlapis + aksen yang **menyerap warna dari cover lagu**.
 | 4 | Kode mati / import unused | ✅ Lunas (sweep) |
 | 5 | Queue drag-reorder | Terpasang (grip ⠿ + `moveItem`); perlu uji manual |
 | 6 | Chips filter Search (Artis/Album) | Sengaja di-skip — tak ada sumber data; jadi tombol kosong |
-| 7 | Versi toml vs gradle beda | ✅ Lunas (build.gradle.kts sekarang pakai `libs.*`; SEMUA versi dari toml) |
+| 7 | Versi toml vs gradle beda | ✅ Lunas (build.gradle.kts sekarang pakai `libs.*`; semua versi dari toml KECUALI StringFog yang duplikat di blok `buildscript` — jaga sama) |
 | 8 | Widget bikin AppDatabase baru tiap update (bocor) | ✅ Lunas (Hilt EntryPoint → singleton DAO) |
-| 9 | versionCode macet di 1 | ✅ Lunas (221; WAJIB naik tiap rilis, konvensi X.Y.Z → XYZ) |
+| 9 | versionCode macet di 1 | ✅ Lunas (228; WAJIB naik tiap rilis, konvensi X.Y.Z → XYZ) |
 | 10 | Warna mood duplikat Mood/Stats | ✅ Lunas (terpusat di `ui/theme/MoodColors.kt`) |
 | 11 | Instance ImageLoader terduplikasi di Accent.kt | ✅ Lunas (pakai `context.imageLoader` singleton Coil) |
 | 12 | Silent catch tanpa log di service/repo | ✅ Lunas (diganti `catch (e: Exception)` + `Log.w(...)`) |
@@ -184,5 +186,23 @@ terpusat di token `PageBgPlum` (ZmusicTheme.kt). Empty state Stats/Trending paka
   `kotlin.compiler.execution.strategy=in-process` + `org.gradle.jvmargs=-Xmx2048m` — ✅ sudah diset
   di `gradle.properties`. `enableJetifier` juga sudah dimatikan (tak ada dependensi support-lib lama;
   kalau build error menyebut `android.support.*`, nyalakan lagi jadi true).
+- CI terbagi dua: `build-apk.yml` (push → `assembleDebug` saja, hemat runner;
+  step release di sana sengaja dimatikan) vs `release-apk.yml` (dispatch isi tag
+  atau push tag `v*` → `assembleRelease` + sign + upload artifact 30 hari:
+  `zmusic-<tag>-release-signed.apk` + `mapping.txt` — simpan mapping tiap rilis
+  buat deobfuscate stack trace).
+- Signing ganda, jangan tertukar: tanpa env `ZMUSIC_KEYSTORE_PATH` → release unsigned
+  (build HP); dengan env itu (Secrets CI) → sign kunci resmi via `signingConfigs.release`
+  di `app/build.gradle.kts`. `release-apk.yml` SELALU **trial-signed** (keystore
+  sekali-pakai di runner via `keytool` + `zipalign`/`apksigner`) — bisa sideload,
+  BUKAN kunci resmi.
+- CI men-strip DUA baris Termux dari `gradle.properties` via `sed`
+  (`aapt2FromMavenOverride` + `org.gradle.java.home`); file di repo JANGAN dihapus
+  (build HP butuh keduanya). Kalau tambah override lokal baru, tambahkan juga
+  ke `sed` di kedua workflow.
+- Gotcha R8: Rhino butuh `-dontwarn java.beans.** javax.script.** jdk.dynalink.**`
+  (tanpanya `assembleRelease` gagal `Missing class`), decryptor StringFog wajib
+  `-keep ...stringfog...` (lihat `app/proguard-rules.pro`). Debug lolos tidak
+  menjamin rilis lolos — setelah sentuh ProGuard/StringFog, wajib uji `assembleRelease`.
 - **Naikkan `versionCode` setiap rilis** (konvensi: versionName X.Y.Z → versionCode XYZ).
   Tanpa ini user tidak bisa update APK tanpa uninstall (data Room ikut hilang).
