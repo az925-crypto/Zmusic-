@@ -546,7 +546,8 @@ class MusicService : MediaSessionService() {
                         isIntendingToPlay = false
                         isHandlingError.set(false)
                         throw e
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        Log.w(TAG, "ErrorRetry: exception saat re-fetch URL untuk ${song.id}", e)
                         isIntendingToPlay = false
                         isHandlingError.set(false)
                         if (isCurrentSongFailing) {
@@ -802,7 +803,8 @@ class MusicService : MediaSessionService() {
                     }
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    Log.w(TAG, "scheduleAddNext: gagal fetch URL untuk ${nextSong?.id}", e)
                     // Gagal fetch URL untuk next song — tidak masalah.
                     // ExoPlayer akan fallback ke STATE_ENDED → playNextAuto()
                     return@launch
@@ -821,8 +823,8 @@ class MusicService : MediaSessionService() {
 
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                // Ignore — playback tidak terganggu, STATE_ENDED jadi fallback
+            } catch (e: Exception) {
+                Log.w(TAG, "scheduleAddNext: exception tak terduga", e)
             }
         }
     }
@@ -1012,7 +1014,7 @@ class MusicService : MediaSessionService() {
                             )
                         }
                     }
-                } catch (_: Exception) { /* timeout atau error — skip daripada ANR */ }
+                } catch (e: Exception) { Log.w(TAG, "recordCurrentPlay: exception", e) }
             }
         }
 

@@ -162,6 +162,8 @@ Tema gelap berlapis + aksen yang **menyerap warna dari cover lagu**.
 | 8 | Widget bikin AppDatabase baru tiap update (bocor) | ✅ Lunas (Hilt EntryPoint → singleton DAO) |
 | 9 | versionCode macet di 1 | ✅ Lunas (221; WAJIB naik tiap rilis, konvensi X.Y.Z → XYZ) |
 | 10 | Warna mood duplikat Mood/Stats | ✅ Lunas (terpusat di `ui/theme/MoodColors.kt`) |
+| 11 | Instance ImageLoader terduplikasi di Accent.kt | ✅ Lunas (pakai `context.imageLoader` singleton Coil) |
+| 12 | Silent catch tanpa log di service/repo | ✅ Lunas (diganti `catch (e: Exception)` + `Log.w(...)`) |
 
 **Sisa redesign:** ✅ SELESAI (Batch 5) — semua palet biru-navy tema lama sudah diganti token
 Dark Plum: Artist, Equalizer, SmartPlaylist, Trending, Explore, Recent, Home (gradient+kartu),

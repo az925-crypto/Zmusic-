@@ -101,8 +101,9 @@ class MusicRepository @Inject constructor(
                 pagesLoaded++
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                break // Gagal load halaman berikutnya — kembalikan yang sudah ada
+            } catch (e: Exception) {
+                Log.w("ZmusicService", "search: gagal load halaman berikutnya", e)
+                break
             }
         }
 

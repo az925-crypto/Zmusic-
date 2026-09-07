@@ -151,9 +151,9 @@ class FloatingPlayerService : Service() {
                         }
                     })
                     startProgressUpdater()
-                } catch (_: Exception) {}
+                } catch (e: Exception) { Log.w(TAG, "connectToMediaSession: gagal inisialisasi controller", e) }
             }, MoreExecutors.directExecutor())
-        } catch (_: Exception) {}
+        } catch (e: Exception) { Log.w(TAG, "connectToMediaSession: exception", e) }
     }
 
     private fun observeQueue() {
@@ -207,7 +207,7 @@ class FloatingPlayerService : Service() {
                         bubbleParams.y += dy
                         lastX = event.rawX.toInt()
                         lastY = event.rawY.toInt()
-                        try { windowManager.updateViewLayout(view, bubbleParams) } catch (_: Exception) {}
+                        try { windowManager.updateViewLayout(view, bubbleParams) } catch (e: Exception) { Log.w(TAG, "showBubble: updateViewLayout gagal saat drag", e) }
                     }
                     true
                 }
@@ -351,14 +351,14 @@ class FloatingPlayerService : Service() {
 
     private fun removeBubble() {
         bubbleView?.let {
-            try { windowManager.removeView(it) } catch (_: Exception) {}
+            try { windowManager.removeView(it) } catch (e: Exception) { Log.w(TAG, "removeBubble: gagal hapus view", e) }
             bubbleView = null
         }
     }
 
     private fun removePlayerView() {
         playerView?.let {
-            try { windowManager.removeView(it) } catch (_: Exception) {}
+            try { windowManager.removeView(it) } catch (e: Exception) { Log.w(TAG, "removePlayerView: gagal hapus view", e) }
             playerView = null
         }
     }

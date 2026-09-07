@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.palette.graphics.Palette
-import coil.ImageLoader
+import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import kotlinx.coroutines.Dispatchers
@@ -74,7 +74,7 @@ fun rememberAccentColors(artworkUrl: String?): AccentColors {
                     .allowHardware(false)
                     .size(128) // bitmap kecil cukup buat Palette, hemat CPU
                     .build()
-                val result = ImageLoader(context).execute(request)
+                val result = context.imageLoader.execute(request)
                 val bmp = ((result as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap
                     ?: return@runCatching null
                 val palette = Palette.from(bmp).generate()
