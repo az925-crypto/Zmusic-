@@ -33,6 +33,18 @@
 -keep class com.zaaam.Zmusic.Hilt_ZmusicApp { *; }
 -keep class * extends dagger.hilt.android.internal.managers.* { *; }
 
+# ── Hilt ViewModel: generated bindings (FIX force close saat startup di release)
+# Crash v2.2.8: NoSuchMethodException PlayerViewModel.<init>[] via
+# JvmViewModelProviders.createViewModel (jalur refleksi NewInstanceFactory).
+# Akar: R8 menganggap generated KeyModule/BindsModule tak terpakai → map lookup
+# HiltViewModelFactory MISS → fallback ke ctor no-arg yang tak ada → FATAL.
+-keep class **_HiltModules* { *; }
+-keep class dagger.hilt.android.internal.lifecycle.** { *; }
+-keep class **.Hilt_* { *; }
+-keep class **.*HiltComponents* { *; }
+-keepnames @dagger.hilt.android.lifecycle.HiltViewModel class * extends androidx.lifecycle.ViewModel
+-keep class * extends androidx.lifecycle.ViewModel { <init>(...); }
+
 # ── Coil ──────────────────────────────────────────────────────────────────────
 -dontwarn coil.**
 

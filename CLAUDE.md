@@ -12,7 +12,7 @@ Dibangun solo, di-build dari HP (AndroidIDE/Termux). Build itu lambat (5–15 me
 jadi **utamakan perubahan yang aman & terverifikasi** daripada eksperimen besar yang gampang gagal.
 
 - Package: `com.zaaam.Zmusic`
-- versionName: `2.2.8` · versionCode `228` (konvensi X.Y.Z → XYZ, WAJIB naik tiap rilis)
+- versionName: `2.2.9` · versionCode `229` (konvensi X.Y.Z → XYZ, WAJIB naik tiap rilis)
 - minSdk 26 · targetSdk 35 · compileSdk 35
 
 ---
@@ -168,7 +168,7 @@ Tema gelap berlapis + aksen yang **menyerap warna dari cover lagu**.
 | 6 | Chips filter Search (Artis/Album) | Sengaja di-skip — tak ada sumber data; jadi tombol kosong |
 | 7 | Versi toml vs gradle beda | ✅ Lunas (build.gradle.kts sekarang pakai `libs.*`; semua versi dari toml KECUALI StringFog yang duplikat di blok `buildscript` — jaga sama) |
 | 8 | Widget bikin AppDatabase baru tiap update (bocor) | ✅ Lunas (Hilt EntryPoint → singleton DAO) |
-| 9 | versionCode macet di 1 | ✅ Lunas (228; WAJIB naik tiap rilis, konvensi X.Y.Z → XYZ) |
+| 9 | versionCode macet di 1 | ✅ Lunas (229; WAJIB naik tiap rilis, konvensi X.Y.Z → XYZ) |
 | 10 | Warna mood duplikat Mood/Stats | ✅ Lunas (terpusat di `ui/theme/MoodColors.kt`) |
 | 11 | Instance ImageLoader terduplikasi di Accent.kt | ✅ Lunas (pakai `context.imageLoader` singleton Coil) |
 | 12 | Silent catch tanpa log di service/repo | ✅ Lunas (diganti `catch (e: Exception)` + `Log.w(...)`) |
