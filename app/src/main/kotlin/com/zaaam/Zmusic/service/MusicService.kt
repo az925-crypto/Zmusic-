@@ -361,6 +361,21 @@ class MusicService : MediaSessionService() {
                         // Gapless auto-advance berhasil!
                         // Record play dari lagu yang baru selesai (masih currentSong lama).
                         recordCurrentPlay()
+
+                        // Check Sleep Timer: Stop at End of Song
+                        if (sleepTimerManager.stopAtEndOfSong.value) {
+                            Log.d(TAG, "SleepTimer: Stop at end of song tercapai — pause playback")
+                            sleepTimerManager.cancel()
+                            player.pause()
+                            if (playerQueue.isNotEmpty()) playerQueue.removeFirst()
+                            val nextSong = queueManager.next()
+                            if (nextSong != null) {
+                                currentSong = nextSong
+                                broadcastWidgetUpdate(nextSong, false)
+                            }
+                            return
+                        }
+
                         // BUG FIX: Reset error counter — transisi berhasil berarti
                         // tidak ada error beruntun. Counter yang tidak direset bisa
                         // membuat lagu berikutnya langsung di-skip saat ada error

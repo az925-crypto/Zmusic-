@@ -51,12 +51,14 @@ data/
 util/
   QueueManager.kt       → antrean + shuffle + moveItem (drag-reorder)
   AudioDownloadManager  → unduh offline
-  EqualizerManager, SleepTimerManager (fade-out 15d), DailyMixGenerator, Extensions.kt
+  EqualizerManager, SleepTimerManager (durasi + mode end-of-song, fade-out 15d), DailyMixGenerator, Extensions.kt
+  AudioVisualizerView.kt, FakeVisualizerView.kt → live wave visualizer (Visualizer API / fallback sintetis)
 ui/
-  player/PlayerScreen.kt + PlayerViewModel.kt  → layar terbesar & terpenting
+  player/PlayerScreen.kt + PlayerViewModel.kt  → layar terbesar & terpenting (live visualizer, synced lyrics, sleep timer)
+  player/PlayerLyrics.kt  → FullLyricsOverlay (auto-scroll centered + active line glow radial) & LyricsSection
   home, search, library, settings, stats, mood, artist, explore,
   trending, recent, wrapped, equalizer, smartplaylist, about
-  components/  → AlbumArt, MiniPlayerBar, SongItem, GradientPlayButton,
+  components/  → AlbumArt, MiniPlayerBar (draggable swipe-to-skip next/prev), SongItem, GradientPlayButton,
                  EqualizerBars, StateDisplay, GlassCard
   theme/  → ZmusicTheme.kt (token), Type.kt (font), Accent.kt (aksen dinamis)
 ```

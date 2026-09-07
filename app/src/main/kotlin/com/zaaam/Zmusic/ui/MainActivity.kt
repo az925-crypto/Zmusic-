@@ -213,12 +213,13 @@ fun ZmusicApp() {
                     // MiniPlayerBar
                     if (song != null) {
                         MiniPlayerBar(
-                            currentSong      = song,
-                            isPlaying        = isPlaying,
-                            progress         = progress,
-                            onPlayPauseClick = { playerViewModel.togglePlayPause() },
-                            onNextClick      = { playerViewModel.skipNext() },
-                            onBarClick       = { navController.navigate(Screen.Player.route) }
+                            currentSong       = song,
+                            isPlaying         = isPlaying,
+                            progress          = progress,
+                            onPlayPauseClick  = { playerViewModel.togglePlayPause() },
+                            onNextClick       = { playerViewModel.skipNext() },
+                            onPreviousClick   = { playerViewModel.skipPrevious() },
+                            onBarClick        = { navController.navigate(Screen.Player.route) }
                         )
                     }
 

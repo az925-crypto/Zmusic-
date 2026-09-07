@@ -413,7 +413,11 @@ class PlayerViewModel @Inject constructor(
 
     fun moveInQueue(from: Int, to: Int) = queueManager.moveItem(from, to)
 
+    val audioSessionId = audioSessionHolder.audioSessionId
+
     fun startSleepTimer(minutes: Int) = sleepTimerManager.start(minutes)
+
+    fun startSleepTimerEndOfSong() = sleepTimerManager.startEndOfSong()
 
     fun cancelSleepTimer() = sleepTimerManager.cancel()
 

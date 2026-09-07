@@ -36,8 +36,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -107,37 +109,68 @@ internal fun FullLyricsOverlay(
                             .coerceAtLeast(0)
                         val listState = rememberLazyListState()
                         LaunchedEffect(activeIndex) {
-                            listState.animateScrollToItem((activeIndex - 2).coerceAtLeast(0))
+                            // Centering: scroll langsung ke item aktif dengan smooth animation
+                            listState.animateScrollToItem(activeIndex)
                         }
                         LazyColumn(
                             state          = listState,
                             modifier       = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 30.dp),
-                            contentPadding = PaddingValues(top = 24.dp, bottom = 120.dp),
-                            verticalArrangement = Arrangement.spacedBy(18.dp)
+                                .padding(horizontal = 24.dp),
+                            // Padding atas & bawah besar agar baris aktif tepat berada di tengah viewport
+                            contentPadding = PaddingValues(top = 220.dp, bottom = 260.dp),
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             itemsIndexed(lyrics.synced) { index, line ->
                                 val isActive = index == activeIndex
                                 val isPast   = index < activeIndex
+
                                 if (isActive) {
-                                    Text(
-                                        text  = line.text.ifBlank { "♪" },
-                                        style = MaterialTheme.typography.headlineMedium.copy(
-                                            brush = Brush.linearGradient(
-                                                listOf(accent.secondary, accent.primary)
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(
+                                                Brush.radialGradient(
+                                                    colors = listOf(
+                                                        accent.glow.copy(alpha = 0.22f),
+                                                        Color.Transparent
+                                                    ),
+                                                    radius = 500f
+                                                )
                                             )
-                                        ),
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text  = line.text.ifBlank { "♪" },
+                                            style = MaterialTheme.typography.headlineMedium.copy(
+                                                brush = Brush.linearGradient(
+                                                    listOf(accent.secondary, accent.primary)
+                                                ),
+                                                shadow = Shadow(
+                                                    color = accent.glow.copy(alpha = 0.7f),
+                                                    blurRadius = 24f
+                                                )
+                                            ),
+                                            fontWeight = FontWeight.Bold,
+                                            textAlign  = TextAlign.Center
+                                        )
+                                    }
                                 } else {
                                     Text(
                                         text  = line.text.ifBlank { "♪" },
                                         style = MaterialTheme.typography.headlineSmall,
                                         color = if (isPast)
-                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontWeight = FontWeight.Medium
+                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                                        else
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                                        fontWeight = FontWeight.Medium,
+                                        textAlign  = TextAlign.Center,
+                                        modifier   = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 4.dp)
                                     )
                                 }
                             }
@@ -290,24 +323,29 @@ internal fun LyricsSection(
                             modifier       = Modifier
                                 .fillMaxWidth()
                                 .height(220.dp),
-                            contentPadding = PaddingValues(vertical = 4.dp)
+                            contentPadding = PaddingValues(vertical = 12.dp)
                         ) {
                             itemsIndexed(lyrics.synced) { index, line ->
                                 val isActive = index == activeIndex
                                 val textColor by animateColorAsState(
                                     targetValue = if (isActive) MaterialTheme.colorScheme.primary
-                                                  else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                  else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                                     label       = "lyric_color"
                                 )
                                 Text(
                                     text       = line.text.ifBlank { "♪" },
-                                    style      = MaterialTheme.typography.bodyMedium,
+                                    style      = MaterialTheme.typography.bodyLarge.copy(
+                                        shadow = if (isActive) Shadow(
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                                            blurRadius = 14f
+                                        ) else null
+                                    ),
                                     fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
                                     color      = textColor,
                                     textAlign  = TextAlign.Center,
                                     modifier   = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 4.dp)
+                                        .padding(vertical = if (isActive) 6.dp else 4.dp)
                                 )
                             }
                         }

@@ -94,7 +94,9 @@ import coil.request.SuccessResult
 import com.zaaam.Zmusic.ui.components.AlbumArt
 import com.zaaam.Zmusic.ui.components.GradientPlayButton
 import com.zaaam.Zmusic.ui.theme.rememberAccentColors
+import com.zaaam.Zmusic.util.AudioVisualizerView
 import com.zaaam.Zmusic.util.DownloadState
+import com.zaaam.Zmusic.util.FakeVisualizerView
 import com.zaaam.Zmusic.util.NowPlayingCardGenerator
 import com.zaaam.Zmusic.util.RepeatMode
 import com.zaaam.Zmusic.util.toTimeString
@@ -142,6 +144,7 @@ fun PlayerScreen(
     // ── Sleep Timer state ─────────────────────────────────────────────────
     val sleepTimerActive    by viewModel.sleepTimerManager.isActive.collectAsState()
     val sleepTimerRemaining by viewModel.sleepTimerManager.remainingMs.collectAsState()
+    val sleepTimerStopAtEnd by viewModel.sleepTimerManager.stopAtEndOfSong.collectAsState()
 
     // ── Bottom sheet visibility ───────────────────────────────────────────
     var showSleepTimerSheet by remember { mutableStateOf(false) }
@@ -227,10 +230,15 @@ fun PlayerScreen(
             containerColor   = Color(0xFF141822)
         ) {
             SleepTimerSheetContent(
-                isActive        = sleepTimerActive,
-                remainingMs     = sleepTimerRemaining,
-                onSelectMinutes = { minutes ->
+                isActive          = sleepTimerActive,
+                isStopAtEndOfSong = sleepTimerStopAtEnd,
+                remainingMs       = sleepTimerRemaining,
+                onSelectMinutes   = { minutes ->
                     viewModel.startSleepTimer(minutes)
+                    showSleepTimerSheet = false
+                },
+                onSelectEndOfSong = {
+                    viewModel.startSleepTimerEndOfSong()
                     showSleepTimerSheet = false
                 },
                 onCancel = {
@@ -527,16 +535,45 @@ fun PlayerScreen(
                         }
                     }
 
-                    // ── Sleep Timer countdown badge ────────────────────────
-                    if (sleepTimerActive && sleepTimerRemaining != null) {
+                    // ── Sleep Timer countdown / end-of-song badge ─────────
+                    if (sleepTimerActive && (sleepTimerRemaining != null || sleepTimerStopAtEnd)) {
                         Spacer(Modifier.height(8.dp))
                         SleepTimerBadge(
-                            remainingMs = sleepTimerRemaining!!,
+                            isStopAtEnd = sleepTimerStopAtEnd,
+                            remainingMs = sleepTimerRemaining,
                             onCancel    = { viewModel.cancelSleepTimer() }
                         )
                     }
 
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(18.dp))
+
+                    // ── Live Audio Visualizer ─────────────────────────────
+                    val audioSessionId by viewModel.audioSessionId.collectAsState()
+                    if (audioSessionId > 0) {
+                        AudioVisualizerView(
+                            audioSessionId = audioSessionId,
+                            isPlaying      = isPlaying,
+                            modifier       = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp),
+                            barCount       = 28,
+                            height         = 24.dp,
+                            activeColor    = accent.primary,
+                            idleColor      = accent.primary.copy(alpha = 0.25f)
+                        )
+                    } else {
+                        FakeVisualizerView(
+                            isPlaying = isPlaying,
+                            modifier  = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp),
+                            barCount  = 28,
+                            height    = 24.dp,
+                            color     = accent.primary
+                        )
+                    }
+
+                    Spacer(Modifier.height(6.dp))
 
                     Slider(
                         value         = progress,
@@ -723,7 +760,11 @@ private fun PlayerVisualizer(
 // ── Sleep Timer Badge — ditampilkan di bawah judul lagu ──────────────────
 
 @Composable
-private fun SleepTimerBadge(remainingMs: Long, onCancel: () -> Unit) {
+private fun SleepTimerBadge(
+    isStopAtEnd: Boolean,
+    remainingMs: Long?,
+    onCancel: () -> Unit
+) {
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(20.dp))
@@ -737,13 +778,15 @@ private fun SleepTimerBadge(remainingMs: Long, onCancel: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            Icons.Default.Bedtime, null,
+            if (isStopAtEnd) Icons.Default.MusicNote else Icons.Default.Bedtime,
+            contentDescription = null,
             tint     = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(14.dp)
         )
         Spacer(Modifier.width(6.dp))
         Text(
-            text  = "Berhenti dalam ${remainingMs.toTimerString()}",
+            text  = if (isStopAtEnd) "Berhenti di akhir lagu"
+                    else "Berhenti dalam ${remainingMs?.toTimerString() ?: "0:00"}",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.primary
         )

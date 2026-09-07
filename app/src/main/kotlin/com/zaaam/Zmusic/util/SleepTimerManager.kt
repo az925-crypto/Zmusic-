@@ -37,6 +37,10 @@ class SleepTimerManager @Inject constructor() {
     /** true jika timer sedang berjalan. */
     val isActive: StateFlow<Boolean> = _isActive.asStateFlow()
 
+    private val _stopAtEndOfSong = MutableStateFlow(false)
+    /** true jika mode berhenti di akhir lagu sedang aktif. */
+    val stopAtEndOfSong: StateFlow<Boolean> = _stopAtEndOfSong.asStateFlow()
+
     private val _timerFinished = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     /** Emit saat timer habis — diobserve MusicService untuk pause player. */
     val timerFinished: SharedFlow<Unit> = _timerFinished.asSharedFlow()
@@ -57,7 +61,7 @@ class SleepTimerManager @Inject constructor() {
     // ── Public API ────────────────────────────────────────────────────────
 
     /**
-     * Mulai sleep timer.
+     * Mulai sleep timer berbasis durasi menit.
      * @param minutes Durasi dalam menit (5, 10, 15, 20, 30, 45, 60).
      */
     fun start(minutes: Int) {
@@ -65,6 +69,7 @@ class SleepTimerManager @Inject constructor() {
 
         val totalMs = minutes * 60_000L
         _remainingMs.value = totalMs
+        _stopAtEndOfSong.value = false
         _isActive.value = true
         _volumeMultiplier.value = 1.0f
 
@@ -90,11 +95,21 @@ class SleepTimerManager @Inject constructor() {
         }
     }
 
+    /**
+     * Mulai sleep timer yang otomatis berhenti tepat saat lagu saat ini selesai diputar.
+     */
+    fun startEndOfSong() {
+        cancel()
+        _stopAtEndOfSong.value = true
+        _isActive.value = true
+    }
+
     /** Batalkan timer yang sedang berjalan. */
     fun cancel() {
         timerJob?.cancel()
         timerJob = null
         _isActive.value = false
+        _stopAtEndOfSong.value = false
         _remainingMs.value = null
         _volumeMultiplier.value = 1.0f
     }

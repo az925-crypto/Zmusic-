@@ -21,8 +21,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BedtimeOff
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,8 +56,10 @@ private val sleepTimerOptions = listOf(5, 10, 15, 20, 30, 45, 60)
 @Composable
 internal fun SleepTimerSheetContent(
     isActive: Boolean,
+    isStopAtEndOfSong: Boolean,
     remainingMs: Long?,
     onSelectMinutes: (Int) -> Unit,
+    onSelectEndOfSong: () -> Unit,
     onCancel: () -> Unit
 ) {
     Column(
@@ -82,15 +86,121 @@ internal fun SleepTimerSheetContent(
             fontWeight = FontWeight.Bold
         )
         Text(
-            text  = "Musik akan otomatis berhenti setelah waktu habis",
+            text  = "Musik akan otomatis berhenti tanpa memotong lagu",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(20.dp))
 
-        // Tampilkan sisa waktu jika timer aktif
-        if (isActive && remainingMs != null) {
+        // OPSI UTAMA: Hingga Akhir Lagu Ini
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(
+                    if (isStopAtEndOfSong) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                )
+                .border(
+                    width = if (isStopAtEndOfSong) 1.5.dp else 1.dp,
+                    color = if (isStopAtEndOfSong) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                    shape = RoundedCornerShape(16.dp)
+                )
+                .clickable { onSelectEndOfSong() }
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (isStopAtEndOfSong) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.MusicNote,
+                        contentDescription = null,
+                        tint = if (isStopAtEndOfSong) Color.White else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Hingga akhir lagu ini",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Berhenti tepat saat lagu saat ini usai",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                if (isStopAtEndOfSong) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(MaterialTheme.colorScheme.primary)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "AKTIF",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+                } else {
+                    Icon(
+                        Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        // Divider ATAU PILIH MENIT
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            HorizontalDivider(
+                modifier = Modifier.weight(1f),
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+            )
+            Text(
+                text = "ATAU PILIH DURASI",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                fontWeight = FontWeight.Medium
+            )
+            HorizontalDivider(
+                modifier = Modifier.weight(1f),
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // Tampilkan sisa waktu jika timer countdown menit aktif
+        if (isActive && !isStopAtEndOfSong && remainingMs != null) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -101,38 +211,30 @@ internal fun SleepTimerSheetContent(
                         MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
                         RoundedCornerShape(14.dp)
                     )
-                    .padding(16.dp)
+                    .padding(14.dp)
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text  = "Timer Aktif",
+                        text  = "Timer Berjalan",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         text       = remainingMs.toTimerString(),
-                        style      = MaterialTheme.typography.headlineLarge,
+                        style      = MaterialTheme.typography.headlineMedium,
                         color      = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.Bold
                     )
-                    Spacer(Modifier.height(4.dp))
                     Text(
-                        text  = "tersisa",
+                        text  = "tersisa sebelum berhenti",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
         }
-
-        Text(
-            text  = if (isActive) "Ganti durasi:" else "Pilih durasi:",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(12.dp))
 
         // Grid pilihan menit
         val chunked = sleepTimerOptions.chunked(4)
