@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.Dp
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeChild
 
 /**
  * GlassPanel — wrapper generik SATU resep glass.
@@ -38,9 +38,9 @@ fun GlassPanel(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val glassModifier = if (hazeState != null) {
-        modifier.hazeEffect(
-            state = hazeState,
-            style = HazeStyle(
+        modifier.hazeChild(
+            hazeState,
+            HazeStyle(
                 backgroundColor = GlassBg,
                 tint = HazeTint(GlassBg),
                 blurRadius = GlassBlurRadius

@@ -84,8 +84,8 @@ import com.zaaam.Zmusic.ui.artist.ArtistScreen
 import com.zaaam.Zmusic.ui.artist.ArtistViewModel
 import com.zaaam.Zmusic.ui.glass.FloatingNavBar
 import com.zaaam.Zmusic.ui.glass.GlassMiniPlayerBar
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 import com.zaaam.Zmusic.ui.equalizer.EqualizerScreen
 import com.zaaam.Zmusic.ui.equalizer.EqualizerViewModel
 import com.zaaam.Zmusic.ui.home.HomeNavActions
@@ -193,7 +193,7 @@ fun ZmusicApp() {
     val libraryViewModel : LibraryViewModel = hiltViewModel()
     val context          = LocalContext.current
     // Liquid Glass: satu HazeState di level Scaffold — sumber blur untuk nav + miniplayer
-    val hazeState = rememberHazeState()
+    val hazeState = remember { HazeState() }
 
     val currentQueue by playerViewModel.queueManager.queue.collectAsState()
     val currentIndex by playerViewModel.queueManager.currentIndex.collectAsState()
@@ -254,7 +254,7 @@ fun ZmusicApp() {
             startDestination = Screen.Home.route,
             modifier         = Modifier
                 .fillMaxSize()
-                .hazeSource(state = hazeState)
+                .haze(hazeState)
                 .padding(paddingValues),
             // Transisi antar layar — bikin pindah tab/halaman terasa mulus,
             // bukan ganti seketika (snap). Fade + zoom halus, senada dgn animasi navbar.

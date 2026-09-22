@@ -132,7 +132,7 @@ dependencies {
     // Image loader
     implementation(libs.coil.compose)
 
-    // Liquid Glass — backdrop blur asli (Haze 1.0.2, API v1: rememberHazeState/hazeSource/hazeEffect;
+    // Liquid Glass — backdrop blur asli (Haze 1.0.2, API: HazeState/haze/hazeChild;
     // 1.0.2 dipilih karena toolchain-nya pas dengan project: Kotlin 2.0.21, AGP 8.7.x, Compose 1.7.x,
     // compileSdk 35. Haze 1.7.x butuh compileSdk 37 → checkDebugAarMetadata gagal.)
     implementation(libs.haze)

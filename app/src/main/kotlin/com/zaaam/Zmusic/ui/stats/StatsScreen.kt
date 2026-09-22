@@ -40,6 +40,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,8 +67,8 @@ import com.zaaam.Zmusic.ui.glass.ListRow
 import com.zaaam.Zmusic.ui.glass.ProgressRing
 import com.zaaam.Zmusic.ui.theme.MoodGradientColors
 import com.zaaam.Zmusic.util.toHoursMinutesString
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 
 private fun getMoodEnum(moodName: String): Mood? =
     Mood.values().firstOrNull { it.name.equals(moodName, ignoreCase = true) }
@@ -97,7 +98,7 @@ fun StatsScreen(viewModel: StatsViewModel) {
     val listeningStreak  by viewModel.listeningStreak.collectAsState()
     val milestones       by viewModel.milestones.collectAsState()
     // Liquid Glass: ambient dari mood terkini
-    val hazeState = rememberHazeState()
+    val hazeState = remember { HazeState() }
     val ambientSource = getMoodEnum(recentMood?.mood ?: "")?.let { moodBarColors[it] }
         ?: GlassAmbientNeutral
 
@@ -125,7 +126,7 @@ fun StatsScreen(viewModel: StatsViewModel) {
         AmbientBackground(
             sourceColor = ambientSource,
             topCoverage = 0.5f,
-            modifier = Modifier.hazeSource(state = hazeState)
+            modifier = Modifier.haze(hazeState)
         ) {
         Column(
             modifier = Modifier

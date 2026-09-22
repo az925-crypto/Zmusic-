@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,8 +58,8 @@ import com.zaaam.Zmusic.ui.glass.AmbientBackground
 import com.zaaam.Zmusic.ui.glass.GlassAmbientNeutral
 import com.zaaam.Zmusic.ui.glass.GlassPanel
 import com.zaaam.Zmusic.ui.glass.ListRow
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 
 // ── Design tokens — alias ke ZmusicTheme (sumber kebenaran tunggal) ────────────
 // Nilai TIDAK berubah; sebelumnya hardcode duplikat dari token tema.
@@ -79,12 +80,12 @@ fun SearchScreen(
     val query   by viewModel.query.collectAsState()
     val history by viewModel.searchHistory.collectAsState()
     // Liquid Glass: ambient netral (jadi berwarna saat mood/kategori difokuskan)
-    val hazeState = rememberHazeState()
+    val hazeState = remember { HazeState() }
 
     AmbientBackground(
         sourceColor = GlassAmbientNeutral,
         topCoverage = 0.5f,
-        modifier = Modifier.hazeSource(state = hazeState)
+        modifier = Modifier.haze(hazeState)
     ) {
     Column(
         modifier = Modifier.fillMaxSize()

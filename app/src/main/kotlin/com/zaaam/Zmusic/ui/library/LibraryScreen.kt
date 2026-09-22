@@ -76,8 +76,8 @@ import com.zaaam.Zmusic.ui.glass.AmbientBackground
 import com.zaaam.Zmusic.ui.glass.GlassAmbientNeutral
 import com.zaaam.Zmusic.ui.glass.GlassPanel
 import com.zaaam.Zmusic.ui.glass.ListRow
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 
 // ── Design tokens — alias ke ZmusicTheme (sumber kebenaran tunggal) ────────────
 // Nilai TIDAK berubah; sebelumnya hardcode duplikat dari token tema.
@@ -119,7 +119,7 @@ fun LibraryScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let { viewModel.importPlaylist(context, it) } }
     // Liquid Glass: ambient dari playlist terakhir (netral kalau kosong)
-    val hazeState = rememberHazeState()
+    val hazeState = remember { HazeState() }
 
     // ── Collect events dari ViewModel ──────────────────────────────────────
     LaunchedEffect(Unit) {
@@ -137,7 +137,7 @@ fun LibraryScreen(
         AmbientBackground(
             sourceColor = GlassAmbientNeutral,
             topCoverage = 0.5f,
-            modifier = Modifier.hazeSource(state = hazeState)
+            modifier = Modifier.haze(hazeState)
         ) {
         Column(modifier = Modifier.fillMaxSize()) {
 

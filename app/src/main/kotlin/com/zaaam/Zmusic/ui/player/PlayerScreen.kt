@@ -101,8 +101,8 @@ import com.zaaam.Zmusic.ui.glass.GlassInk
 import com.zaaam.Zmusic.ui.glass.GlassInkDim
 import com.zaaam.Zmusic.ui.glass.GlassPanel
 import com.zaaam.Zmusic.ui.glass.GlassType
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 import com.zaaam.Zmusic.ui.theme.rememberAccentColors
 import com.zaaam.Zmusic.util.AudioVisualizerView
 import com.zaaam.Zmusic.util.DownloadState
@@ -137,7 +137,7 @@ fun PlayerScreen(
     // ── Aksen dinamis dari cover lagu (menyatukan tombol, slider, glow) ────
     val accent = rememberAccentColors(song?.thumbnailUrl)
     // Liquid Glass: blur untuk platter + ambient dari artwork aktif
-    val hazeState = rememberHazeState()
+    val hazeState = remember { HazeState() }
     val currentPosition by viewModel.currentPosition.collectAsState()
     val isLoading       by viewModel.isLoading.collectAsState()
     val errorMessage    by viewModel.errorMessage.collectAsState()
@@ -345,7 +345,7 @@ fun PlayerScreen(
     AmbientBackground(
         sourceColor = dynamicBgColor ?: accent.primary,
         topCoverage = 0.6f,
-        modifier = Modifier.hazeSource(state = hazeState)
+        modifier = Modifier.haze(hazeState)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
