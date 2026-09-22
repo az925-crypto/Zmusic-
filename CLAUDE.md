@@ -58,6 +58,10 @@ util/
 ui/
   player/PlayerScreen.kt + PlayerViewModel.kt  → layar terbesar & terpenting (live visualizer, synced lyrics, sleep timer)
   player/PlayerLyrics.kt  → FullLyricsOverlay (auto-scroll centered + active line glow radial) & LyricsSection
+  glass/  → LIQUID GLASS design system: GlassTokens.kt (satu resep: bg 14%/blur 24dp/border 21%,
+            ink #FFF8F2/ink-dim 62%/base, radius pill/lg/md, spacing, type) + AmbientBackground,
+            GlassPanel (Haze 1.0.2: haze/hazeChild), FloatingNavBar, GlassMiniPlayerBar,
+            ListRow (satu komponen list semua layar), ProgressRing
   home, search, library, settings, stats, mood, artist, explore,
   trending, recent, wrapped, equalizer, smartplaylist, about
   components/  → AlbumArt, MiniPlayerBar (draggable swipe-to-skip next/prev), SongItem, GradientPlayButton,
@@ -122,7 +126,12 @@ jalur web client. `PoTokenResult` constructor = `(visitorData, playerToken, stre
 
 ---
 
-## 6. Design System (Dark Plum)
+## 6. Design System (Dark Plum + Liquid Glass)
+
+Tema gelap berlapis + aksen yang **menyerap warna dari cover lagu**.
+Lapisan Liquid Glass di `ui/glass/` (token tunggal `GlassTokens.kt`, blur asli Haze
+`1.0.2` — versi ini yang toolchain-nya pas: Kotlin 2.0.21/AGP 8.7/Compose 1.7,
+compileSdk 35; JANGAN naikkan Haze tanpa cek `checkDebugAarMetadata` + nama API):
 
 Tema gelap berlapis + aksen yang **menyerap warna dari cover lagu**.
 
@@ -137,6 +146,11 @@ Tema gelap berlapis + aksen yang **menyerap warna dari cover lagu**.
 - **Komponen reusable**: `GradientPlayButton`, `EqualizerBars`, `StateDisplay` (empty/error: violet=empty,
   magenta=error), `MiniPlayerBar`, `SongItem` (punya param `isPlaying`+`accent` opsional).
 - Mockup acuan = file HTML `zmusic_redesign.html` & `_2.html` (10 layar). Semua sudah diterjemahkan ke Compose.
+- Mockup Liquid Glass = `liquid-glass-preview.html` (5 layar, 50 ikon SVG, tanpa emoji).
+- **Aturan ikon: NOL emoji di UI.** Semua ikon pakai Material Icons. Model yang tadinya
+  bawa emoji (`Milestone`, `GenreSection`, `SmartPlaylist`) sekarang bawa `iconKey` +
+  mapping ke ImageVector di layar masing-masing. `Mood.emoji` dipertahankan kosong
+  (kompatibilitas) — tampilan pakai `Mood.iconKey`.
 
 ---
 
@@ -172,6 +186,7 @@ Tema gelap berlapis + aksen yang **menyerap warna dari cover lagu**.
 | 10 | Warna mood duplikat Mood/Stats | ✅ Lunas (terpusat di `ui/theme/MoodColors.kt`) |
 | 11 | Instance ImageLoader terduplikasi di Accent.kt | ✅ Lunas (pakai `context.imageLoader` singleton Coil) |
 | 12 | Silent catch tanpa log di service/repo | ✅ Lunas (diganti `catch (e: Exception)` + `Log.w(...)`) |
+| 13 | Unifikasi glass: Trending/Wrapped/Riwayat/Lirik/SmartPlaylist masih `GlassCard` lama | Backlog — 5 layar target sudah `GlassPanel`; mockup `liquid-glass-preview.html` jadi acuan |
 
 **Sisa redesign:** ✅ SELESAI (Batch 5) — semua palet biru-navy tema lama sudah diganti token
 Dark Plum: Artist, Equalizer, SmartPlaylist, Trending, Explore, Recent, Home (gradient+kartu),
