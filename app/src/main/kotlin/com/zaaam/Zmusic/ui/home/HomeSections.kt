@@ -405,7 +405,8 @@ internal fun HomeContentLayout(
                             song        = song,
                             rank        = idx + 1,
                             onClick     = { onSongClick(song, content.allSongs) },
-                            onLongClick = { onSongLongClick(song) }
+                            onLongClick = { onSongLongClick(song) },
+                            hazeState   = hazeState
                         )
                     }
                 }
@@ -789,7 +790,8 @@ private fun TrendingFeaturedCard(
     song: Song,
     rank: Int,
     onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: () -> Unit,
+    hazeState: HazeState? = null
 ) {
     val rankColor = when (rank) {
         1    -> AccentGold
