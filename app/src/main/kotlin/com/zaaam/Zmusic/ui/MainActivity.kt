@@ -555,4 +555,4 @@ fun ZmusicApp() {
         }
     }
 }
-// FloatingBottomNav lama dihapus — diganti ui.glass.FloatingNavBar (satu resep glass).
+// Nav lama dihapus — diganti ui.glass.GlassTabBar (tahap 3).
