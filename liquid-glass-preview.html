@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zmusic — Liquid Glass Preview (Tahap 1: Token + Komponen, SVG Icons)</title>
+<style>
+  :root{
+    --ink:#FFF8F2; --ink-dim:rgba(255,248,242,.62); --base:#0A090C;
+    --glass-bg:rgba(255,255,255,.14); --glass-border:rgba(255,255,255,.21);
+    --r-pill:999px; --r-lg:22px; --r-md:13px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#050406;color:var(--ink);font-family:Inter,system-ui,sans-serif;min-height:100vh}
+  header{max-width:1280px;margin:0 auto;padding:24px 16px 8px}
+  header h1{font-size:26px;font-weight:800;letter-spacing:-.5px}
+  header p{font-size:13px;color:var(--ink-dim);margin-top:8px;max-width:780px;line-height:1.5}
+  .tokens{max-width:1280px;margin:12px auto;padding:0 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+  .tcard{background:var(--glass-bg);border:1px solid var(--glass-border);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border-radius:var(--r-lg);padding:16px}
+  .tcard h3{font-size:14px;font-weight:700;margin-bottom:8px}
+  .tcard p,.tcard code{font-size:12px;color:var(--ink-dim);line-height:1.6}
+  .sw{display:flex;gap:8px;margin-top:8px}
+  .sw span{width:28px;height:28px;border-radius:50%;border:1px solid rgba(255,255,255,.25)}
+  .stage{max-width:1280px;margin:0 auto;padding:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+  .phone{width:100%;max-width:360px;margin:0 auto;border-radius:36px;border:1px solid rgba(255,255,255,.18);overflow:hidden;position:relative;display:flex;flex-direction:column}
+  .screen{position:relative;flex:1;display:flex;flex-direction:column;min-height:720px;overflow:hidden;background:var(--base)}
+  .ambient{position:absolute;inset:0;z-index:0}
+  .content{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;padding:16px 16px 110px}
+  .glass{background:var(--glass-bg);border:1px solid var(--glass-border);backdrop-filter:blur(24px) saturate(1.4);-webkit-backdrop-filter:blur(24px) saturate(1.4);border-radius:var(--r-lg)}
+  .pill{border-radius:var(--r-pill)}
+  .headline{font-size:28px;font-weight:800;letter-spacing:-.5px;line-height:1.15}
+  .card-title{font-size:14px;font-weight:600}
+  .body{font-size:12px;color:var(--ink-dim)}
+  .stat{font-size:42px;font-weight:800;letter-spacing:-1px}
+  .row{display:flex;align-items:center;gap:12px;padding:8px}
+  .art{border-radius:var(--r-md);flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#fff}
+  .art.sm{width:44px;height:44px}.art.lg{width:56px;height:56px}.art.hero{width:100%;aspect-ratio:1;border-radius:var(--r-lg)}
+  .meta{flex:1;min-width:0}.meta b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .meta span{font-size:12px;color:var(--ink-dim);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .num{font-size:13px;color:var(--ink-dim);width:20px;text-align:center;font-weight:700}
+  .platter{margin-top:auto;padding:16px}
+  .controls{display:flex;align-items:center;justify-content:space-between;margin-top:12px}
+  .play{width:56px;height:56px;border-radius:50%;background:#fff;color:#000;display:flex;align-items:center;justify-content:center}
+  .cbtn{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.12);border:1px solid var(--glass-border)}
+  .progress{height:4px;border-radius:999px;background:rgba(255,255,255,.18);margin-top:12px;overflow:hidden}
+  .progress i{display:block;height:100%;background:#fff;border-radius:999px}
+  .navbar{position:absolute;left:16px;right:16px;bottom:12px;z-index:2;display:flex;justify-content:space-around;align-items:center;padding:10px 8px;border-radius:var(--r-pill);background:var(--glass-bg);border:1px solid var(--glass-border);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
+  .navbar .ni{opacity:.55;padding:8px;border-radius:999px;display:flex}
+  .navbar .ni.on{opacity:1;background:rgba(255,255,255,.18)}
+  .mini{position:absolute;left:16px;right:16px;bottom:68px;z-index:2;display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:var(--r-lg);background:var(--glass-bg);border:1px solid var(--glass-border);backdrop-filter:blur(24px)}
+  .mini .art{width:36px;height:36px}
+  .chip{padding:8px 14px;font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px}
+  .searchbar{display:flex;align-items:center;gap:8px;padding:12px 16px;font-size:13px;color:var(--ink-dim)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+  .grid .g{aspect-ratio:1;border-radius:var(--r-lg);display:flex;align-items:flex-end;padding:12px;font-size:13px;font-weight:700}
+  .seg{display:flex;padding:4px;gap:4px;margin-top:12px}
+  .seg div{flex:1;text-align:center;padding:8px;font-size:12px;font-weight:700;border-radius:999px}
+  .seg .on{background:rgba(255,255,255,.2)}
+  .ring{width:44px;height:44px;flex-shrink:0}
+  .empty{margin-top:24px;padding:24px;text-align:center}
+  .cta{margin:12px auto 0;display:inline-flex;align-items:center;gap:6px;padding:10px 20px}
+  svg.ic{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+  svg.ic.fill{fill:currentColor;stroke:none}
+  footer{max-width:1280px;margin:0 auto;padding:16px;color:var(--ink-dim);font-size:12px;line-height:1.6}
+</style>
+</head>
+<body>
+<header>
+  <h1>Zmusic — Liquid Glass · Tahap 1: Token + Komponen (ikon SVG, tanpa emoji)</h1>
+  <p>Satu resep glass: <code>bg white 14% · blur 24px + saturate 1.4 · border 1dp white 21%</code> · radius pill 999 / lg 22 / md 13 · spacing 4/8/12/16/24 · ink #FFF8F2 · ink-dim 62% · base #0A090C · ambient dari konten. Semua ikon di bawah adalah SVG inline (bukan emoji/karakter simbol).</p>
+</header>
+<div class="tokens">
+  <div class="tcard"><h3>Warna</h3><p>ink #FFF8F2 · ink-dim 62% konsisten · base #0A090C · ambient dinamis</p><div class="sw"><span style="background:#FFF8F2"></span><span style="background:rgba(255,248,242,.62)"></span><span style="background:#0A090C"></span><span style="background:linear-gradient(135deg,#FF9D5C,#FF4D8D,#B66BFF)"></span></div></div>
+  <div class="tcard"><h3>Tipografi</h3><p>headline 28 bold · card 14 semibold · body 12 ink-dim · stat 42 bold</p></div>
+  <div class="tcard"><h3>Glass (satu resep)</h3><code>background: rgba(255,255,255,.14)<br>backdrop-filter: blur(24px) saturate(1.4)<br>border: 1px solid rgba(255,255,255,.21)</code></div>
+  <div class="tcard"><h3>Ikon</h3><p style="display:flex;gap:10px;align-items:center;margin-top:8px;color:var(--ink)">
+    <svg class="ic" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
+    <svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <svg class="ic" viewBox="0 0 24 24"><path d="M12 20.5S3 15 3 8.8A4.8 4.8 0 0 1 12 6a4.8 4.8 0 0 1 9 2.8c0 6.2-9 11.7-9 11.7Z"/></svg>
+    <svg class="ic" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>
+    <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>
+    <svg class="ic fill" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+  </span></p></div>
+</div>
+<div class="stage" id="stage">
+  <div class="phone"><div class="screen">
+    <div class="ambient" style="background:radial-gradient(120% 60% at 50% 0%,#FF4D8D 0%,#7F5AF0 38%,#0A090C 72%)"></div>
+    <div class="content">
+      <div class="body" style="text-align:center">NOW PLAYING · dari artwork aktif</div>
+      <div style="height:12px"></div>
+      <div class="art hero" style="background:linear-gradient(135deg,#FF9D5C,#FF4D8D 55%,#7F5AF0)"><svg class="ic" viewBox="0 0 24 24" style="width:64px;height:64px"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
+      <div style="height:16px"></div>
+      <div class="headline">Judul Lagu Aktif</div>
+      <div class="body">Artis · Album</div>
+      <div class="glass platter">
+        <div style="display:flex;justify-content:space-between" class="body"><span>1:24</span><span>3:45</span></div>
+        <div class="progress"><i style="width:38%"></i></div>
+        <div class="controls">
+          <div class="cbtn"><svg class="ic fill" viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></div>
+          <div class="cbtn"><svg class="ic" viewBox="0 0 24 24"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></svg></div>
+          <div class="play"><svg class="ic fill" viewBox="0 0 24 24" style="width:24px;height:24px"><path d="M8 5v14l11-7z"/></svg></div>
+          <div class="cbtn"><svg class="ic" viewBox="0 0 24 24"><path d="m13 17 5-5-5-5M6 17l5-5-5-5"/></svg></div>
+          <div class="cbtn"><svg class="ic fill" viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></div>
+        </div>
+      </div>
+    </div>
+  </div><div style="text-align:center;padding:8px;font-size:12px;color:var(--ink-dim)">a) Now Playing — platter SATU panel</div></div>
+
+  <div class="phone"><div class="screen">
+    <div class="ambient" style="background:linear-gradient(180deg,rgba(255,77,141,.55) 0%,rgba(127,90,240,.25) 40%,#0A090C 68%)"></div>
+    <div class="content">
+      <div class="headline">Mau dengerin apa?</div>
+      <div class="body">Ambient 40% atas dari “lanjut diputar”, fade ke base</div>
+      <div style="height:16px"></div>
+      <div class="card-title">Lanjut diputar</div>
+      <div style="height:8px"></div>
+      <div class="glass row"><div class="art lg" style="background:linear-gradient(135deg,#2CCCFF,#B66BFF)"><svg class="ic" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div><div class="meta"><b>Midnight Drive — versi besar</b><span>Synthwave · 2024</span></div><div class="play" style="width:40px;height:40px"><svg class="ic fill" viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M8 5v14l11-7z"/></svg></div></div>
+      <div style="height:16px"></div>
+      <div class="card-title">Featured (horizontal ListRow)</div>
+      <div style="display:flex;gap:12px;margin-top:8px">
+        <div class="glass" style="padding:8px;width:120px"><div class="art" style="width:104px;height:104px;background:linear-gradient(135deg,#FF9D5C,#FF4D8D)"><svg class="ic" viewBox="0 0 24 24" style="width:28px;height:28px"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div><div class="card-title" style="margin-top:8px">Daily Mix</div><div class="body">32 lagu</div></div>
+        <div class="glass" style="padding:8px;width:120px"><div class="art" style="width:104px;height:104px;background:linear-gradient(135deg,#7F5AF0,#2CCCFF)"><svg class="ic" viewBox="0 0 24 24" style="width:28px;height:28px"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div><div class="card-title" style="margin-top:8px">Mood Pagi</div><div class="body">18 lagu</div></div>
+      </div>
+      <div style="height:16px"></div>
+      <div class="card-title">Trending</div>
+      <div class="row"><div class="num">1</div><div class="art sm" style="background:#FF5F6D"><svg class="ic" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div><div class="meta"><b>Langit Sore</b><span>Adara · 3:12</span></div></div>
+      <div class="row"><div class="num">2</div><div class="art sm" style="background:#7F5AF0"><svg class="ic" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div><div class="meta"><b>Kala Hujan</b><span>Nadin · 4:01</span></div></div>
+      <div class="row"><div class="num">3</div><div class="art sm" style="background:#2CCCFF"><svg class="ic" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div><div class="meta"><b>Ruang Rindu</b><span>Biru · 2:58</span></div></div>
+    </div>
+    <div class="mini"><div class="art" style="background:linear-gradient(135deg,#FF4D8C,#7F5AF0)"><svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div><div class="meta"><b>Judul jalan</b><span>Artis</span></div><svg class="ic fill" viewBox="0 0 24 24" style="width:20px;height:20px"><path d="M8 5v14l11-7z"/></svg></div>
+    <div class="navbar">
+      <span class="ni on"><svg class="ic" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></span>
+      <span class="ni"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
+      <span class="ni"><svg class="ic" viewBox="0 0 24 24"><path d="M12 20.5S3 15 3 8.8A4.8 4.8 0 0 1 12 6a4.8 4.8 0 0 1 9 2.8c0 6.2-9 11.7-9 11.7Z"/></svg></span>
+      <span class="ni"><svg class="ic" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg></span>
+      <span class="ni"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg></span>
+    </div>
+  </div><div style="text-align:center;padding:8px;font-size:12px;color:var(--ink-dim)">b) Home — ListRow SAMA di semua section</div></div>
+
+  <div class="phone"><div class="screen">
+    <div class="ambient" style="background:linear-gradient(180deg,rgba(182,107,255,.35) 0%,#0A090C 60%)"></div>
+    <div class="content">
+      <div class="headline">Cari</div>
+      <div style="height:12px"></div>
+      <div class="glass pill searchbar"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg> Cari lagu, artis, album…</div>
+      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+        <div class="glass pill chip">Semua</div><div class="glass pill chip">Pop</div><div class="glass pill chip">Lo-Fi</div><div class="glass pill chip">Rock</div>
+      </div>
+      <div class="grid">
+        <div class="g glass" style="background:linear-gradient(135deg,rgba(255,95,109,.5),rgba(255,195,113,.3))">Pop Pagi</div>
+        <div class="g glass" style="background:linear-gradient(135deg,rgba(127,90,240,.5),rgba(44,204,255,.3))">Fokus</div>
+        <div class="g glass" style="background:linear-gradient(135deg,rgba(255,77,141,.45),rgba(182,107,255,.3))">Galau</div>
+        <div class="g glass" style="background:linear-gradient(135deg,rgba(44,204,255,.4),rgba(127,90,240,.35))">Workout</div>
+      </div>
+    </div>
+    <div class="mini"><div class="art" style="background:#7F5AF0"><svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div><div class="meta"><b>Judul jalan</b><span>Artis</span></div><svg class="ic fill" viewBox="0 0 24 24" style="width:20px;height:20px"><path d="M8 5v14l11-7z"/></svg></div>
+    <div class="navbar">
+      <span class="ni"><svg class="ic" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></span>
+      <span class="ni on"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
+      <span class="ni"><svg class="ic" viewBox="0 0 24 24"><path d="M12 20.5S3 15 3 8.8A4.8 4.8 0 0 1 12 6a4.8 4.8 0 0 1 9 2.8c0 6.2-9 11.7-9 11.7Z"/></svg></span>
+      <span class="ni"><svg class="ic" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg></span>
+      <span class="ni"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg></span>
+    </div>
+  </div><div style="text-align:center;padding:8px;font-size:12px;color:var(--ink-dim)">c) Search — searchbar dan chip GlassPanel pill</div></div>
+
+  <div class="phone"><div class="screen">
+    <div class="ambient" style="background:linear-gradient(180deg,rgba(44,204,255,.28) 0%,#0A090C 60%)"></div>
+    <div class="content">
+      <div class="headline">Koleksi</div>
+      <div class="glass pill seg"><div class="on">Playlist</div><div>Artis</div><div>Album</div></div>
+      <div class="glass empty">
+        <svg class="ic" viewBox="0 0 24 24" style="width:32px;height:32px;margin:0 auto"><path d="M12 20.5S3 15 3 8.8A4.8 4.8 0 0 1 12 6a4.8 4.8 0 0 1 9 2.8c0 6.2-9 11.7-9 11.7Z"/></svg>
+        <div class="card-title" style="margin-top:8px">Belum ada playlist</div>
+        <div class="body" style="margin-top:4px">Spacing besar disengaja — bukan kosong nganggur.</div>
+        <div class="glass pill cta card-title"><svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M12 5v14M5 12h14"/></svg> Buat playlist</div>
+      </div>
+      <div style="height:16px"></div>
+      <div class="card-title">Starter template (ListRow)</div>
+      <div class="row"><div class="art sm" style="background:#FFC371"><svg class="ic" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/></svg></div><div class="meta"><b>Tidur Nyenyak</b><span>Template · 12 lagu</span></div></div>
+      <div class="row"><div class="art sm" style="background:#7F5AF0"><svg class="ic" viewBox="0 0 24 24"><path d="M13 2 3 14h7l-1 8 10-12h-7z"/></svg></div><div class="meta"><b>Semangat Pagi</b><span>Template · 15 lagu</span></div></div>
+    </div>
+    <div class="navbar">
+      <span class="ni"><svg class="ic" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></span>
+      <span class="ni"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
+      <span class="ni on"><svg class="ic" viewBox="0 0 24 24"><path d="M12 20.5S3 15 3 8.8A4.8 4.8 0 0 1 12 6a4.8 4.8 0 0 1 9 2.8c0 6.2-9 11.7-9 11.7Z"/></svg></span>
+      <span class="ni"><svg class="ic" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg></span>
+      <span class="ni"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg></span>
+    </div>
+  </div><div style="text-align:center;padding:8px;font-size:12px;color:var(--ink-dim)">d) Koleksi — segmented GlassPanel</div></div>
+
+  <div class="phone"><div class="screen">
+    <div class="ambient" style="background:linear-gradient(180deg,rgba(255,157,92,.35) 0%,#0A090C 62%)"></div>
+    <div class="content">
+      <div class="headline">Statistikmu</div>
+      <div class="body">Mood terkini: <b style="color:var(--ink)">Chill</b></div>
+      <div style="display:flex;gap:12px;margin-top:12px">
+        <div class="glass" style="flex:1;padding:12px;text-align:center"><div class="stat">42</div><div class="body">jam</div></div>
+        <div class="glass" style="flex:1;padding:12px;text-align:center"><div class="stat">128</div><div class="body">lagu</div></div>
+      </div>
+      <div class="glass" style="margin-top:12px;padding:12px"><div class="card-title">Ambient band — mood minggu ini</div><div style="height:8px;background:linear-gradient(90deg,#FF9D5C,#FF4D8D,#B66BFF,#2CCCFF);border-radius:999px;margin-top:8px"></div></div>
+      <div style="height:12px"></div>
+      <div class="card-title">Achievement (ListRow + ProgressRing)</div>
+      <div class="row"><svg class="ring" viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="5"/><circle cx="22" cy="22" r="18" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-dasharray="113" stroke-dashoffset="28" transform="rotate(-90 22 22)"/></svg><div class="meta"><b>Maraton 7 hari</b><span>75% · 2 hari lagi</span></div></div>
+      <div class="row"><svg class="ring" viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="5"/><circle cx="22" cy="22" r="18" fill="none" stroke="#FF9D5C" stroke-width="5" stroke-linecap="round" stroke-dasharray="113" stroke-dashoffset="68" transform="rotate(-90 22 22)"/></svg><div class="meta"><b>Explorer</b><span>40% · 30 artis baru</span></div></div>
+    </div>
+    <div class="navbar">
+      <span class="ni"><svg class="ic" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></span>
+      <span class="ni"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
+      <span class="ni"><svg class="ic" viewBox="0 0 24 24"><path d="M12 20.5S3 15 3 8.8A4.8 4.8 0 0 1 12 6a4.8 4.8 0 0 1 9 2.8c0 6.2-9 11.7-9 11.7Z"/></svg></span>
+      <span class="ni on"><svg class="ic" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg></span>
+      <span class="ni"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg></span>
+    </div>
+  </div><div style="text-align:center;padding:8px;font-size:12px;color:var(--ink-dim)">e) Statistik — angka 42sp + ring</div></div>
+</div>
+<footer>Resep glass dipakai di nav, platter, searchbar, chip, segmented, empty, stat card — semua <code>rgba(255,255,255,.14) + blur(24px) + border rgba(255,255,255,.21)</code>. ListRow satu struktur. FloatingNavBar pil margin 16/12. MiniPlayerBar persist kecuali Now Playing. Native: Haze <code>dev.chrisbanes.haze:haze:1.7.3</code> + <code>rememberHazeState + hazeSource + hazeEffect</code>. R8: <code>-keep dev.chrisbanes.haze.**</code>. Tanpa emoji — semua ikon SVG.</footer>
+</body>
+</html>

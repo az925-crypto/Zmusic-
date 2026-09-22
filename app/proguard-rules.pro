@@ -91,3 +91,7 @@
 -keep class com.github.megatronking.stringfog.xor.** { *; }
 -keep class * implements com.github.megatronking.stringfog.IStringFog { *; }
 -dontwarn com.github.megatronking.stringfog.**
+
+# ── Haze (Liquid Glass blur) ────────────────────────────────────────────────
+-keep class dev.chrisbanes.haze.** { *; }
+-dontwarn dev.chrisbanes.haze.**

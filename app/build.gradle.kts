@@ -132,6 +132,9 @@ dependencies {
     // Image loader
     implementation(libs.coil.compose)
 
+    // Liquid Glass — backdrop blur asli (Haze 1.7.3, API v1: rememberHazeState/hazeSource/hazeEffect)
+    implementation(libs.haze)
+
     // Palette API
     implementation(libs.androidx.palette)
 
