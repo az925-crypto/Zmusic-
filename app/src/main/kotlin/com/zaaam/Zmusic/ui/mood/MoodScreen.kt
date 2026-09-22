@@ -7,11 +7,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -23,6 +26,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -39,6 +43,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.SentimentDissatisfied
+import androidx.compose.material.icons.filled.SentimentSatisfied
+import androidx.compose.material.icons.filled.Waves
 import com.zaaam.Zmusic.model.Mood
 import com.zaaam.Zmusic.model.Song
 import com.zaaam.Zmusic.ui.components.SongItem
@@ -46,6 +58,18 @@ import com.zaaam.Zmusic.ui.theme.MoodGradientColors
 
 // Warna mood terpusat di ui/theme/MoodColors.kt (dipakai juga oleh StatsScreen)
 private val moodColors = MoodGradientColors
+
+private fun moodIcon(iconKey: String): androidx.compose.ui.graphics.vector.ImageVector {
+    return when (iconKey) {
+        "sentiment_happy" -> Icons.Default.SentimentSatisfied
+        "sentiment_sad" -> Icons.Default.SentimentDissatisfied
+        "bolt" -> Icons.Default.Bolt
+        "waves" -> Icons.Default.Waves
+        "favorite" -> Icons.Default.Favorite
+        "fire" -> Icons.Default.LocalFireDepartment
+        else -> Icons.Default.MusicNote
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,7 +131,7 @@ fun MoodScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "Pilih mood di atas untuk mulai\n🎵",
+                                "Pilih mood di atas untuk mulai",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
                             )
@@ -138,14 +162,24 @@ fun MoodScreen(
 
                 is MoodState.Success -> {
                     item {
-                        Text(
-                            text = "${s.mood.emoji} Lagu ${s.mood.label}",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(
                                 start = 16.dp, top = 20.dp, bottom = 8.dp
                             )
-                        )
+                        ) {
+                            Icon(
+                                moodIcon(s.mood.iconKey), null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Lagu ${s.mood.label}",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                     items(s.songs, key = { it.id }) { song ->
                         SongItem(
@@ -204,7 +238,11 @@ private fun MoodCard(
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(mood.emoji, fontSize = 22.sp)
+                Icon(
+                    moodIcon(mood.iconKey), null,
+                    tint = Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier.size(22.dp)
+                )
                 Text(
                     text = mood.label,
                     style = MaterialTheme.typography.labelSmall,

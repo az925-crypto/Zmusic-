@@ -17,7 +17,7 @@ import javax.inject.Singleton
 
 data class Milestone(
     val id: String,
-    val emoji: String,
+    val iconKey: String,
     val title: String,
     val description: String,
     val isUnlocked: Boolean
@@ -102,35 +102,35 @@ class MilestoneRepository @Inject constructor(
         // ── Play count milestones ──────────────────────────────────────────
         Milestone(
             id          = "first_play",
-            emoji       = "🎵",
+            iconKey     = "music_note",
             title       = "Mulai Berdendang",
             description = "Putar lagu pertamamu",
             isUnlocked  = totalPlays >= 1
         ),
         Milestone(
             id          = "plays_10",
-            emoji       = "🎶",
+            iconKey     = "music_note",
             title       = "Penikmat Musik",
             description = "Putar 10 lagu",
             isUnlocked  = totalPlays >= 10
         ),
         Milestone(
             id          = "plays_50",
-            emoji       = "🎸",
+            iconKey     = "library_music",
             title       = "Pendengar Setia",
             description = "Putar 50 lagu",
             isUnlocked  = totalPlays >= 50
         ),
         Milestone(
             id          = "plays_100",
-            emoji       = "🏆",
+            iconKey     = "trophy",
             title       = "Musisi Sejati",
             description = "Putar 100 lagu",
             isUnlocked  = totalPlays >= 100
         ),
         Milestone(
             id          = "plays_500",
-            emoji       = "💿",
+            iconKey     = "album",
             title       = "Legenda Musik",
             description = "Putar 500 lagu",
             isUnlocked  = totalPlays >= 500
@@ -139,21 +139,21 @@ class MilestoneRepository @Inject constructor(
         // ── Streak milestones ─────────────────────────────────────────────
         Milestone(
             id          = "streak_3",
-            emoji       = "🔥",
+            iconKey     = "fire",
             title       = "On Fire",
             description = "3 hari berturut-turut mendengarkan",
             isUnlocked  = streak >= 3
         ),
         Milestone(
             id          = "streak_7",
-            emoji       = "⚡",
+            iconKey     = "bolt",
             title       = "Seminggu Nonstop",
             description = "7 hari streak mendengarkan",
             isUnlocked  = streak >= 7
         ),
         Milestone(
             id          = "streak_30",
-            emoji       = "🌟",
+            iconKey     = "star",
             title       = "Bulan Penuh Musik",
             description = "30 hari streak mendengarkan",
             isUnlocked  = streak >= 30

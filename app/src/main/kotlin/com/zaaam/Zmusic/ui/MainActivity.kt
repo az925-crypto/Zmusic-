@@ -82,7 +82,10 @@ import com.zaaam.Zmusic.ui.about.AboutScreen
 import com.zaaam.Zmusic.ui.about.DevScreen
 import com.zaaam.Zmusic.ui.artist.ArtistScreen
 import com.zaaam.Zmusic.ui.artist.ArtistViewModel
-import com.zaaam.Zmusic.ui.components.MiniPlayerBar
+import com.zaaam.Zmusic.ui.glass.FloatingNavBar
+import com.zaaam.Zmusic.ui.glass.GlassMiniPlayerBar
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import com.zaaam.Zmusic.ui.equalizer.EqualizerScreen
 import com.zaaam.Zmusic.ui.equalizer.EqualizerViewModel
 import com.zaaam.Zmusic.ui.home.HomeNavActions
@@ -189,6 +192,8 @@ fun ZmusicApp() {
     val playerViewModel  : PlayerViewModel  = hiltViewModel()
     val libraryViewModel : LibraryViewModel = hiltViewModel()
     val context          = LocalContext.current
+    // Liquid Glass: satu HazeState di level Scaffold — sumber blur untuk nav + miniplayer
+    val hazeState = rememberHazeState()
 
     val currentQueue by playerViewModel.queueManager.queue.collectAsState()
     val currentIndex by playerViewModel.queueManager.currentIndex.collectAsState()
@@ -210,24 +215,27 @@ fun ZmusicApp() {
                 Column(
                     modifier = Modifier.navigationBarsPadding()
                 ) {
-                    // MiniPlayerBar
+                    // GlassMiniPlayerBar — persist semua layar kecuali Now Playing
                     if (song != null) {
-                        MiniPlayerBar(
+                        GlassMiniPlayerBar(
                             currentSong       = song,
                             isPlaying         = isPlaying,
                             progress          = progress,
                             onPlayPauseClick  = { playerViewModel.togglePlayPause() },
                             onNextClick       = { playerViewModel.skipNext() },
                             onPreviousClick   = { playerViewModel.skipPrevious() },
-                            onBarClick        = { navController.navigate(Screen.Player.route) }
+                            onBarClick        = { navController.navigate(Screen.Player.route) },
+                            hazeState         = hazeState
                         )
                     }
 
-                    // ── Floating Pill Navigation Bar ──────────────────────
-                    FloatingBottomNav(
+                    // ── FloatingNavBar Liquid Glass (SATU resep, persist semua tab) ──
+                    FloatingNavBar(
                         currentRoute = currentDestination?.route,
-                        currentHierarchy = currentDestination?.hierarchy,
-                        onItemClick = { screen ->
+                        hazeState = hazeState,
+                        onItemClick = { route ->
+                            val screen = bottomNavItems.firstOrNull { it.screen.route == route }?.screen
+                                ?: Screen.Home
                             navController.navigate(screen.route) {
                                 popUpTo(navController.graph.findStartDestination().id) {
                                     saveState = true
@@ -246,6 +254,7 @@ fun ZmusicApp() {
             startDestination = Screen.Home.route,
             modifier         = Modifier
                 .fillMaxSize()
+                .hazeSource(state = hazeState)
                 .padding(paddingValues),
             // Transisi antar layar — bikin pindah tab/halaman terasa mulus,
             // bukan ganti seketika (snap). Fade + zoom halus, senada dgn animasi navbar.
@@ -542,112 +551,4 @@ fun ZmusicApp() {
         }
     }
 }
-
-// ══════════════════════════════════════════════════════════════════════════
-// ── Floating Pill Bottom Navigation ────────────────────────────────────
-// ══════════════════════════════════════════════════════════════════════════
-
-@Composable
-private fun FloatingBottomNav(
-    currentRoute: String?,
-    currentHierarchy: Sequence<androidx.navigation.NavDestination>?,
-    onItemClick: (Screen) -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(58.dp)
-                .clip(RoundedCornerShape(30.dp))
-                .background(FloatingNavBg)
-                .border(1.dp, FloatingNavBorder, RoundedCornerShape(30.dp))
-                .padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment     = Alignment.CenterVertically
-        ) {
-            bottomNavItems.forEach { item ->
-                val isSelected = currentHierarchy?.any {
-                    it.route == item.screen.route
-                } == true
-
-                FloatingNavItem(
-                    item       = item,
-                    isSelected = isSelected,
-                    onClick    = { onItemClick(item.screen) }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FloatingNavItem(
-    item: NavItem,
-    isSelected: Boolean,
-    onClick: () -> Unit
-) {
-    val iconColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.primary
-                      else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = tween(200),
-        label = "navIconColor"
-    )
-
-    val bgColor by animateColorAsState(
-        targetValue = if (isSelected) NavActiveGlow else Color.Transparent,
-        animationSpec = tween(200),
-        label = "navBgColor"
-    )
-
-    // Sedikit "pop" springy saat tab dipilih — bikin navbar terasa hidup, tak kaku.
-    val iconScale by animateFloatAsState(
-        targetValue = if (isSelected) 1.12f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
-        label = "navIconScale"
-    )
-
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(bgColor)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication        = null,
-                onClick           = onClick
-            )
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        if (item.showLabel && isSelected) {
-            // Active Koleksi tab — show icon + label
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector        = if (isSelected) item.selectedIcon else item.unselectedIcon,
-                    contentDescription = item.label,
-                    tint               = iconColor,
-                    modifier           = Modifier.size(22.dp).scale(iconScale)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text       = item.label,
-                    style      = MaterialTheme.typography.labelMedium,
-                    color      = iconColor,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize   = 12.sp
-                )
-            }
-        } else {
-            Icon(
-                imageVector        = if (isSelected) item.selectedIcon else item.unselectedIcon,
-                contentDescription = item.label,
-                tint               = iconColor,
-                modifier           = Modifier.size(24.dp).scale(iconScale)
-            )
-        }
-    }
-}
+// FloatingBottomNav lama dihapus — diganti ui.glass.FloatingNavBar (satu resep glass).

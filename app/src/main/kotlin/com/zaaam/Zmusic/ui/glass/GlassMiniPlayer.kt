@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -42,7 +43,8 @@ fun GlassMiniPlayerBar(
     onNextClick: () -> Unit,
     onBarClick: () -> Unit,
     hazeState: HazeState? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPreviousClick: () -> Unit = {}
 ) {
     GlassPanel(
         hazeState = hazeState,
@@ -79,6 +81,14 @@ fun GlassMiniPlayerBar(
                         color = GlassInkDim,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = onPreviousClick) {
+                    Icon(
+                        imageVector = Icons.Default.SkipPrevious,
+                        contentDescription = "Sebelumnya",
+                        tint = GlassInk,
+                        modifier = Modifier.size(GlassS24)
                     )
                 }
                 IconButton(onClick = onPlayPauseClick) {

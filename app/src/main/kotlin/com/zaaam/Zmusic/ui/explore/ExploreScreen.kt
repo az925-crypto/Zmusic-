@@ -25,9 +25,20 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Piano
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Spa
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,6 +59,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.zaaam.Zmusic.model.Song
+
+private fun genreIcon(iconKey: String): androidx.compose.ui.graphics.vector.ImageVector {
+    return when (iconKey) {
+        "mic" -> Icons.Default.Mic
+        "drum" -> Icons.Default.MusicNote
+        "guitar" -> Icons.Default.Piano
+        "star" -> Icons.Default.Star
+        "headphones" -> Icons.Default.Headphones
+        "sax" -> Icons.Default.MusicNote
+        "leaf" -> Icons.Default.Spa
+        "bolt" -> Icons.Default.Bolt
+        "globe" -> Icons.Default.Public
+        "history" -> Icons.Default.History
+        else -> Icons.Default.LibraryMusic
+    }
+}
 
 // BATCH 5: gradient navy tema lama diganti token Dark Plum (ZmusicTheme)
 private val PageBgGradient = com.zaaam.Zmusic.ui.theme.PageBgPlum
@@ -136,7 +163,11 @@ private fun GenreSectionRow(
                 .padding(start = 20.dp, end = 16.dp, top = 20.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(genre.emoji, fontSize = 20.sp)
+            Icon(
+                genreIcon(genre.iconKey), null,
+                tint = Color.White.copy(alpha = 0.85f),
+                modifier = Modifier.size(20.dp)
+            )
             Spacer(Modifier.width(8.dp))
             Text(
                 genre.name,

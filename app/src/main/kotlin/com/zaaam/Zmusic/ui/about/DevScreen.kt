@@ -157,7 +157,7 @@ fun DevScreen(onNavigateBack: () -> Unit) {
                 icon     = Icons.Default.Favorite,
                 iconTint = Color(0xFFFF6B6B),
                 title    = "Donasi (Saweria)",
-                subtitle = "Dukung pengembangan Zmusic ❤",
+                subtitle = "Dukung pengembangan Zmusic",
                 onClick  = { openUrl("https://saweria.co/Zsmm") }
             )
 
@@ -173,7 +173,7 @@ fun DevScreen(onNavigateBack: () -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text       = "⚠ PERINGATAN",
+                        text       = "PERINGATAN",
                         style      = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color      = MaterialTheme.colorScheme.error
@@ -195,7 +195,7 @@ fun DevScreen(onNavigateBack: () -> Unit) {
             Spacer(Modifier.height(32.dp))
 
             Text(
-                text      = "Made with ♪ in Indonesia",
+                text      = "Dibuat dengan bangga di Indonesia",
                 style     = MaterialTheme.typography.bodySmall,
                 color     = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center

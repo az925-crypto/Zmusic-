@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
@@ -71,6 +72,12 @@ import com.zaaam.Zmusic.model.Song
 import com.zaaam.Zmusic.model.entity.PlaylistEntity
 import com.zaaam.Zmusic.ui.components.AlbumArt
 import com.zaaam.Zmusic.ui.components.GlassCard
+import com.zaaam.Zmusic.ui.glass.AmbientBackground
+import com.zaaam.Zmusic.ui.glass.GlassAmbientNeutral
+import com.zaaam.Zmusic.ui.glass.GlassPanel
+import com.zaaam.Zmusic.ui.glass.ListRow
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 // ── Design tokens — alias ke ZmusicTheme (sumber kebenaran tunggal) ────────────
 // Nilai TIDAK berubah; sebelumnya hardcode duplikat dari token tema.
@@ -111,6 +118,8 @@ fun LibraryScreen(
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let { viewModel.importPlaylist(context, it) } }
+    // Liquid Glass: ambient dari playlist terakhir (netral kalau kosong)
+    val hazeState = rememberHazeState()
 
     // ── Collect events dari ViewModel ──────────────────────────────────────
     LaunchedEffect(Unit) {
@@ -123,10 +132,13 @@ fun LibraryScreen(
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ScreenBg)
+        modifier = Modifier.fillMaxSize()
     ) {
+        AmbientBackground(
+            sourceColor = GlassAmbientNeutral,
+            topCoverage = 0.5f,
+            modifier = Modifier.hazeSource(state = hazeState)
+        ) {
         Column(modifier = Modifier.fillMaxSize()) {
 
             // ── Header ─────────────────────────────────────────────────────
@@ -156,17 +168,15 @@ fun LibraryScreen(
                 )
             }
 
-            // ── Pill Tab ───────────────────────────────────────────────────
-            Box(
+            // ── Segmented control = GlassPanel pill ──────────────────────────
+            GlassPanel(
+                hazeState = hazeState,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
                 modifier = Modifier
                     .padding(horizontal = 20.dp, vertical = 10.dp)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(CardSurface)
-                    .border(0.8.dp, CardBorder, RoundedCornerShape(13.dp))
-                    .padding(4.dp)
             ) {
-                Row(modifier = Modifier.fillMaxWidth()) {
+                Row(modifier = Modifier.fillMaxWidth().padding(4.dp)) {
                     listOf("Playlist", "Tersimpan", "Smart").forEachIndexed { index, title ->
                         val isSelected = selectedTab == index
                         Box(
@@ -462,6 +472,7 @@ fun LibraryScreen(
                 }
             )
         }
+        }
     }
 }
 
@@ -499,11 +510,10 @@ private fun PlaylistTab(
             itemsIndexed(playlists, key = { _, pl -> pl.id }) { index, playlist ->
                 var showMenu by remember { mutableStateOf(false) }
 
-                GlassCard(
+                GlassPanel(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onPlaylistClick(playlist.id) },
-                    shape = RoundedCornerShape(14.dp)
+                        .clickable { onPlaylistClick(playlist.id) }
                 ) {
                     Row(
                         modifier          = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -706,7 +716,11 @@ private fun SmartPlaylistEntryTab(onNavigate: () -> Unit) {
                     .border(1.dp, BluePrimary.copy(alpha = 0.25f), androidx.compose.foundation.shape.RoundedCornerShape(22.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Text("✨", fontSize = 36.sp)
+                Icon(
+                    Icons.Default.AutoAwesome, null,
+                    tint = BluePrimary,
+                    modifier = Modifier.size(36.dp)
+                )
             }
             Spacer(Modifier.height(18.dp))
             Text(

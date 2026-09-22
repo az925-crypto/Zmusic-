@@ -18,7 +18,7 @@ import javax.inject.Inject
 
 data class GenreSection(
     val name: String,
-    val emoji: String,
+    val iconKey: String,
     val queries: List<String>,
     val songs: List<Song> = emptyList(),
     val isLoading: Boolean = true
@@ -32,16 +32,16 @@ data class ExploreState(
 fun defaultGenres(): List<GenreSection> {
     val year = Calendar.getInstance().get(Calendar.YEAR).toString()
     return listOf(
-        GenreSection("Pop Indonesia", "🎤", listOf("pop indonesia terbaru $year", "lagu pop indonesia hits")),
-        GenreSection("Dangdut", "🥁", listOf("dangdut populer terbaru", "dangdut koplo hits $year")),
-        GenreSection("Rock & Metal", "🎸", listOf("rock indonesia terbaik", "rock alternative indonesia")),
-        GenreSection("K-Pop", "🇰🇷", listOf("kpop populer $year", "kpop hits terbaru")),
-        GenreSection("Hip Hop & Rap", "🎧", listOf("hip hop indonesia terbaru", "rap indonesia $year")),
-        GenreSection("R&B & Soul", "🎷", listOf("rnb indonesia", "soul music indonesia")),
-        GenreSection("Acoustic & Chill", "🌿", listOf("acoustic cover indonesia", "musik santai lofi")),
-        GenreSection("EDM & Remix", "⚡", listOf("edm remix indonesia", "dj remix terbaru $year")),
-        GenreSection("Barat Populer", "🌍", listOf("western pop hits $year", "billboard hot 100 songs")),
-        GenreSection("Nostalgia", "💫", listOf("lagu nostalgia indonesia", "tembang kenangan populer"))
+        GenreSection("Pop Indonesia", "mic", listOf("pop indonesia terbaru $year", "lagu pop indonesia hits")),
+        GenreSection("Dangdut", "drum", listOf("dangdut populer terbaru", "dangdut koplo hits $year")),
+        GenreSection("Rock & Metal", "guitar", listOf("rock indonesia terbaik", "rock alternative indonesia")),
+        GenreSection("K-Pop", "star", listOf("kpop populer $year", "kpop hits terbaru")),
+        GenreSection("Hip Hop & Rap", "headphones", listOf("hip hop indonesia terbaru", "rap indonesia $year")),
+        GenreSection("R&B & Soul", "sax", listOf("rnb indonesia", "soul music indonesia")),
+        GenreSection("Acoustic & Chill", "leaf", listOf("acoustic cover indonesia", "musik santai lofi")),
+        GenreSection("EDM & Remix", "bolt", listOf("edm remix indonesia", "dj remix terbaru $year")),
+        GenreSection("Barat Populer", "globe", listOf("western pop hits $year", "billboard hot 100 songs")),
+        GenreSection("Nostalgia", "history", listOf("lagu nostalgia indonesia", "tembang kenangan populer"))
     )
 }
 

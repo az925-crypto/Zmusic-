@@ -82,6 +82,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 // FIX #15: import toArgb dihapus — tidak dipakai di file ini
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -94,6 +95,14 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.zaaam.Zmusic.ui.components.AlbumArt
 import com.zaaam.Zmusic.ui.components.GradientPlayButton
+import com.zaaam.Zmusic.ui.glass.AmbientBackground
+import com.zaaam.Zmusic.ui.glass.GlassBase
+import com.zaaam.Zmusic.ui.glass.GlassInk
+import com.zaaam.Zmusic.ui.glass.GlassInkDim
+import com.zaaam.Zmusic.ui.glass.GlassPanel
+import com.zaaam.Zmusic.ui.glass.GlassType
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import com.zaaam.Zmusic.ui.theme.rememberAccentColors
 import com.zaaam.Zmusic.util.AudioVisualizerView
 import com.zaaam.Zmusic.util.DownloadState
@@ -127,6 +136,8 @@ fun PlayerScreen(
 
     // ── Aksen dinamis dari cover lagu (menyatukan tombol, slider, glow) ────
     val accent = rememberAccentColors(song?.thumbnailUrl)
+    // Liquid Glass: blur untuk platter + ambient dari artwork aktif
+    val hazeState = rememberHazeState()
     val currentPosition by viewModel.currentPosition.collectAsState()
     val isLoading       by viewModel.isLoading.collectAsState()
     val errorMessage    by viewModel.errorMessage.collectAsState()
@@ -329,20 +340,14 @@ fun PlayerScreen(
         }
     }
 
-    // ── Main Content ──────────────────────────────────────────────────────
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f  to bgTopColor.copy(alpha = 0.90f),
-                        0.38f to bgTopColor.copy(alpha = 0.20f),
-                        1.0f  to bgBottomColor
-                    )
-                )
-            )
+    // ── Main Content — Liquid Glass: AmbientBackground dari lagu aktif ──────
+    // Artwork full-bleed jadi sumber ambient, platter SATU GlassPanel ngambang.
+    AmbientBackground(
+        sourceColor = dynamicBgColor ?: accent.primary,
+        topCoverage = 0.6f,
+        modifier = Modifier.hazeSource(state = hazeState)
     ) {
+        Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = Color.Transparent,
             topBar = {
@@ -496,11 +501,13 @@ fun PlayerScreen(
                     Spacer(Modifier.height(14.dp))
 
                     Text(
-                        text      = song?.title ?: "Tidak ada lagu",
-                        style     = MaterialTheme.typography.headlineSmall,
+                        text = song?.title ?: "Tidak ada lagu",
+                        fontSize = GlassType.headlineSize,
+                        fontWeight = FontWeight.Bold,
+                        color = GlassInk,
                         textAlign = TextAlign.Center,
-                        maxLines  = 2,
-                        overflow  = TextOverflow.Ellipsis
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.height(4.dp))
 
@@ -576,6 +583,9 @@ fun PlayerScreen(
 
                     Spacer(Modifier.height(6.dp))
 
+                    // ── Platter Liquid Glass SATU panel: progress + play/pause/skip ──
+                    GlassPanel(hazeState = hazeState) {
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Slider(
                         value         = progress,
                         onValueChange = { viewModel.seekTo(it) },
@@ -593,12 +603,12 @@ fun PlayerScreen(
                         Text(
                             text  = currentPosition.toTimeString(),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = GlassInkDim
                         )
                         Text(
                             text  = (song?.duration ?: 0L).toTimeString(),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = GlassInkDim
                         )
                     }
 
@@ -614,11 +624,11 @@ fun PlayerScreen(
                             Icon(
                                 Icons.Default.Shuffle, "Shuffle",
                                 tint = if (isShuffled) accent.primary
-                                       else MaterialTheme.colorScheme.onSurface
+                                       else GlassInk
                             )
                         }
                         IconButton(onClick = { viewModel.skipPrevious() }) {
-                            Icon(Icons.Default.SkipPrevious, "Previous", modifier = Modifier.size(32.dp))
+                            Icon(Icons.Default.SkipPrevious, "Previous", modifier = Modifier.size(32.dp), tint = GlassInk)
                         }
                         Box(contentAlignment = Alignment.Center) {
                             if (isLoading) {
@@ -636,7 +646,7 @@ fun PlayerScreen(
                             }
                         }
                         IconButton(onClick = { viewModel.skipNext() }) {
-                            Icon(Icons.Default.SkipNext, "Next", modifier = Modifier.size(32.dp))
+                            Icon(Icons.Default.SkipNext, "Next", modifier = Modifier.size(32.dp), tint = GlassInk)
                         }
                         IconButton(onClick = { viewModel.toggleRepeat() }) {
                             Icon(
@@ -646,7 +656,7 @@ fun PlayerScreen(
                                 },
                                 contentDescription = "Repeat",
                                 tint = when (repeatMode) {
-                                    RepeatMode.OFF -> MaterialTheme.colorScheme.onSurface
+                                    RepeatMode.OFF -> GlassInk
                                     else -> accent.primary
                                 }
                             )
@@ -662,20 +672,22 @@ fun PlayerScreen(
                         IconButton(onClick = { viewModel.seekBackward10() }) {
                             Icon(
                                 Icons.Default.FastRewind, "-10s",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = GlassInkDim
                             )
                         }
                         Text(
                             text     = "10 detik",
                             style    = MaterialTheme.typography.bodySmall,
-                            color    = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color    = GlassInkDim,
                             modifier = Modifier.padding(horizontal = 8.dp)
                         )
                         IconButton(onClick = { viewModel.seekForward10() }) {
                             Icon(
                                 Icons.Default.FastForward, "+10s",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = GlassInkDim
                             )
+                        }
+                    }
                         }
                     }
 
@@ -711,6 +723,7 @@ fun PlayerScreen(
                 accent          = accent,
                 onDismiss       = { showFullLyrics = false }
             )
+        }
         }
     }
 }

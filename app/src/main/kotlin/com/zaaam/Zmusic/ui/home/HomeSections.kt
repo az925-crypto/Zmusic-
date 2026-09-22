@@ -73,6 +73,13 @@ import coil.compose.AsyncImage
 import com.zaaam.Zmusic.model.Song
 import com.zaaam.Zmusic.ui.components.GlassCard
 import com.zaaam.Zmusic.ui.components.SongItem
+import com.zaaam.Zmusic.ui.glass.AmbientBackground
+import com.zaaam.Zmusic.ui.glass.GlassAmbientNeutral
+import com.zaaam.Zmusic.ui.glass.GlassInk
+import com.zaaam.Zmusic.ui.glass.GlassInkDim
+import com.zaaam.Zmusic.ui.glass.GlassPanel
+import com.zaaam.Zmusic.ui.glass.ListRow
+import dev.chrisbanes.haze.HazeState
 import com.zaaam.Zmusic.ui.theme.GradientBaru
 import com.zaaam.Zmusic.ui.theme.GradientAccent
 import com.zaaam.Zmusic.ui.theme.GradientAccentFull
@@ -96,7 +103,8 @@ internal fun HomeContentLayout(
     onSongLongClick: (Song) -> Unit,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
-    navActions: HomeNavActions
+    navActions: HomeNavActions,
+    hazeState: HazeState? = null
 ) {
     var showWarning by rememberSaveable { mutableStateOf(true) }
     val listState = rememberLazyListState()
@@ -210,26 +218,16 @@ internal fun HomeContentLayout(
 
                 Spacer(Modifier.height(18.dp))
 
-                // ── Kartu "Lanjut dengerin" (gaya mockup 01) ───────────────
+                // ── Kartu "Lanjut dengerin" — GlassPanel Liquid Glass ──────────
                 content.heroSong?.let { hero ->
-                    Box(
+                    GlassPanel(
+                        hazeState = hazeState,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
-                            .clip(RoundedCornerShape(28.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(Color(0xFF3A1F3D), Color(0xFF241A30), Color(0xFF1E1828))
-                                )
-                            )
-                            .border(
-                                0.8.dp, Color.White.copy(alpha = 0.08f),
-                                RoundedCornerShape(28.dp)
-                            )
                             .clickable { onSongClick(hero, content.featuredSongs.ifEmpty { listOf(hero) }) }
-                            .padding(20.dp)
                     ) {
-                        Column {
+                        Column(modifier = Modifier.padding(20.dp)) {
                             Text(
                                 text          = "LANJUT DENGERIN",
                                 style         = MaterialTheme.typography.labelSmall,
@@ -304,10 +302,9 @@ internal fun HomeContentLayout(
         // ══════════════════════════════════════════════════════════════════
         item(key = "warning") {
             AnimatedVisibility(visible = showWarning, exit = shrinkVertically() + fadeOut()) {
-                GlassCard(
-                    modifier    = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    shape       = RoundedCornerShape(14.dp),
-                    borderColor = Color.White.copy(alpha = 0.12f)
+                GlassPanel(
+                    hazeState = hazeState,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
                         Icon(Icons.Default.Warning, null, tint = Color(0xFFFFC107), modifier = Modifier.size(20.dp))
@@ -429,7 +426,8 @@ internal fun HomeContentLayout(
                         ContinueListeningCard(
                             song        = song,
                             onClick     = { onSongClick(song, content.allSongs) },
-                            onLongClick = { onSongLongClick(song) }
+                            onLongClick = { onSongLongClick(song) },
+                            hazeState   = hazeState
                         )
                     }
                 }
@@ -481,7 +479,8 @@ internal fun HomeContentLayout(
                     PilihanCepatItem(
                         song        = song,
                         onClick     = { onSongClick(song, pilihanCepat) },
-                        onLongClick = { onSongLongClick(song) }
+                        onLongClick = { onSongLongClick(song) },
+                        hazeState   = hazeState
                     )
                 }
             }
@@ -531,10 +530,11 @@ internal fun HomeContentLayout(
                 content.allSongs.drop(19),
                 key = { _, song -> song.id }
             ) { _, song ->
-                SongItem(
-                    song        = song,
-                    onClick     = { onSongClick(song, content.allSongs) },
-                    onLongClick = { onSongLongClick(song) }
+                ListRow(
+                    title = song.title,
+                    subtitle = "${song.artist} · ${song.duration.toTimeString()}",
+                    artUrl = song.thumbnailUrl,
+                    onClick = { onSongClick(song, content.allSongs) }
                 )
             }
         }
@@ -798,14 +798,12 @@ private fun TrendingFeaturedCard(
         else -> Color.White.copy(alpha = 0.55f)
     }
 
-    GlassCard(
+    GlassPanel(
+        hazeState = hazeState,
         modifier    = Modifier
             .width(260.dp)
             .height(175.dp)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        shape       = RoundedCornerShape(18.dp),
-        borderColor = Color.White.copy(alpha = 0.14f),
-        borderWidth = 0.8.dp
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             AsyncImage(
@@ -871,14 +869,12 @@ private fun TrendingFeaturedCard(
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ContinueListeningCard(song: Song, onClick: () -> Unit, onLongClick: () -> Unit) {
-    GlassCard(
+private fun ContinueListeningCard(song: Song, onClick: () -> Unit, onLongClick: () -> Unit, hazeState: HazeState? = null) {
+    GlassPanel(
+        hazeState = hazeState,
         modifier = Modifier
             .width(148.dp)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        shape       = RoundedCornerShape(16.dp),
-        borderColor = Color.White.copy(alpha = 0.12f),
-        borderWidth = 0.8.dp
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         Column {
             Box(modifier = Modifier.fillMaxWidth().aspectRatio(1f)) {
@@ -929,17 +925,17 @@ private fun ContinueListeningCard(song: Song, onClick: () -> Unit, onLongClick: 
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PilihanCepatItem(song: Song, onClick: () -> Unit, onLongClick: () -> Unit) {
-    Box(
+private fun PilihanCepatItem(song: Song, onClick: () -> Unit, onLongClick: () -> Unit, hazeState: HazeState? = null) {
+    GlassPanel(
+        hazeState = hazeState,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(CardSurface)
-            .border(0.5.dp, CardBorder, RoundedCornerShape(12.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+        ) {
             Box(
                 modifier = Modifier
                     .size(46.dp)

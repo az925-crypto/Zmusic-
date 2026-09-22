@@ -193,7 +193,7 @@ fun AboutScreen(
             Spacer(Modifier.height(32.dp))
 
             Text(
-                text      = "Made with ♪ in Indonesia",
+                text      = "Dibuat dengan bangga di Indonesia",
                 style     = MaterialTheme.typography.bodySmall,
                 color     = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center

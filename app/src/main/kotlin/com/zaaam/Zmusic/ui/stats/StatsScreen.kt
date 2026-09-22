@@ -17,11 +17,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mood
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.SentimentSatisfied
+import androidx.compose.material.icons.filled.SentimentDissatisfied
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -47,8 +56,18 @@ import com.zaaam.Zmusic.model.entity.MoodStatResult
 import com.zaaam.Zmusic.ui.components.AlbumArt
 import com.zaaam.Zmusic.ui.components.GlassCard
 import com.zaaam.Zmusic.ui.components.StateDisplay
+import com.zaaam.Zmusic.ui.glass.AmbientBackground
+import com.zaaam.Zmusic.ui.glass.GlassAmbientNeutral
+import com.zaaam.Zmusic.ui.glass.GlassInk
+import com.zaaam.Zmusic.ui.glass.GlassInkDim
+import com.zaaam.Zmusic.ui.glass.GlassPanel
+import com.zaaam.Zmusic.ui.glass.GlassType
+import com.zaaam.Zmusic.ui.glass.ListRow
+import com.zaaam.Zmusic.ui.glass.ProgressRing
 import com.zaaam.Zmusic.ui.theme.MoodGradientColors
 import com.zaaam.Zmusic.util.toHoursMinutesString
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 private fun getMoodEnum(moodName: String): Mood? =
     Mood.values().firstOrNull { it.name.equals(moodName, ignoreCase = true) }
@@ -77,6 +96,10 @@ fun StatsScreen(viewModel: StatsViewModel) {
     // ── NEW ──────────────────────────────────────────────────────────────
     val listeningStreak  by viewModel.listeningStreak.collectAsState()
     val milestones       by viewModel.milestones.collectAsState()
+    // Liquid Glass: ambient dari mood terkini
+    val hazeState = rememberHazeState()
+    val ambientSource = getMoodEnum(recentMood?.mood ?: "")?.let { moodBarColors[it] }
+        ?: GlassAmbientNeutral
 
     // ── Empty state: belum ada satu pun play yang terecord ─────────────────
     if (totalPlays == 0) {
@@ -99,49 +122,54 @@ fun StatsScreen(viewModel: StatsViewModel) {
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(title = { Text("Statistik") })
 
+        AmbientBackground(
+            sourceColor = ambientSource,
+            topCoverage = 0.5f,
+            modifier = Modifier.hazeSource(state = hazeState)
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp)
         ) {
-            // ── Summary Cards ──────────────────────────────────────────────
+            // ── Summary Cards — angka skala stat 42sp ────────────────────────
             Row {
-                GlassCard(
+                GlassPanel(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(end = 8.dp),
-                    shape    = RoundedCornerShape(16.dp)
+                        .padding(end = 8.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text  = "$totalPlays",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.primary
+                            text = "$totalPlays",
+                            fontSize = GlassType.statSize,
+                            fontWeight = FontWeight.Bold,
+                            color = GlassInk
                         )
                         Text(
                             text  = "Lagu diputar",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = GlassInkDim
                         )
                     }
                 }
-                GlassCard(
+                GlassPanel(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = 8.dp),
-                    shape    = RoundedCornerShape(16.dp)
+                        .padding(start = 8.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text  = totalDuration.toHoursMinutesString(),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.primary
+                            text = totalDuration.toHoursMinutesString(),
+                            fontSize = GlassType.statSize,
+                            fontWeight = FontWeight.Bold,
+                            color = GlassInk
                         )
                         Text(
                             text  = "Didengarkan",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = GlassInkDim
                         )
                     }
                 }
@@ -158,40 +186,28 @@ fun StatsScreen(viewModel: StatsViewModel) {
                 recentMood       = recentMood
             )
 
-            // ── Top Songs ──────────────────────────────────────────────────
+            // ── Top Songs — ListRow SATU resep ─────────────────────────────
             if (topSongs.isNotEmpty()) {
                 Spacer(Modifier.height(24.dp))
                 Text(
                     "Lagu Favoritmu",
                     style    = MaterialTheme.typography.titleMedium,
+                    color    = GlassInk,
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
                 topSongs.forEach { song ->
-                    Row(
-                        modifier          = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AlbumArt(thumbnailUrl = song.thumbnailUrl, size = 48.dp)
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 12.dp)
-                        ) {
-                            Text(song.title, style = MaterialTheme.typography.bodyMedium)
+                    ListRow(
+                        title = song.title,
+                        subtitle = song.artist,
+                        artUrl = song.thumbnailUrl,
+                        trailing = {
                             Text(
-                                song.artist,
+                                "${song.playCount}x",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = GlassInkDim
                             )
                         }
-                        Text(
-                            "${song.playCount}x",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    )
                 }
             }
 
@@ -239,6 +255,7 @@ fun StatsScreen(viewModel: StatsViewModel) {
 
             Spacer(Modifier.height(16.dp))
         }
+        }
     }
 }
 
@@ -253,9 +270,8 @@ private fun StreakCard(streak: Int) {
         else         -> listOf(Color(0xFFB66BFF), Color(0xFF8E4DE8)) // violet (on-palette Dark Plum)
     }
 
-    GlassCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape    = RoundedCornerShape(18.dp)
+    GlassPanel(
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier          = Modifier.padding(16.dp),
@@ -317,19 +333,62 @@ private fun StreakCard(streak: Int) {
                         else        -> null
                     }
                     nextMilestone?.let {
-                        Text(
-                            text  = "🎯 Target berikutnya: $it",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Default.EmojiEvents, null,
+                                tint = GlassInkDim,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "Target berikutnya: $it",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = GlassInkDim
+                            )
+                        }
+                    } ?: Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.Star, null,
+                            tint = Color(0xFFFFD700),
+                            modifier = Modifier.size(14.dp)
                         )
-                    } ?: Text(
-                        text  = "🏆 Luar biasa! Kamu sudah 30+ hari!",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFFFD700)
-                    )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "Luar biasa! Kamu sudah 30+ hari!",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFFFD700)
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+// ── Achievement icons — Material (tanpa emoji) ─────────────────────────────
+
+private fun milestoneIcon(iconKey: String): androidx.compose.ui.graphics.vector.ImageVector {
+    return when (iconKey) {
+        "music_note" -> Icons.Default.MusicNote
+        "library_music" -> Icons.Default.LibraryMusic
+        "trophy" -> Icons.Default.EmojiEvents
+        "album" -> Icons.Default.Album
+        "fire" -> Icons.Default.LocalFireDepartment
+        "bolt" -> Icons.Default.Bolt
+        "star" -> Icons.Default.Star
+        else -> Icons.Default.MusicNote
+    }
+}
+
+private fun moodIcon(iconKey: String): androidx.compose.ui.graphics.vector.ImageVector {
+    return when (iconKey) {
+        "sentiment_happy" -> Icons.Default.SentimentSatisfied
+        "sentiment_sad" -> Icons.Default.SentimentDissatisfied
+        "bolt" -> Icons.Default.Bolt
+        "waves" -> Icons.Default.Waves
+        "favorite" -> Icons.Default.Favorite
+        "fire" -> Icons.Default.LocalFireDepartment
+        else -> Icons.Default.MusicNote
     }
 }
 
@@ -341,61 +400,51 @@ private fun MilestonesSection(milestones: List<Milestone>) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 Icons.Default.EmojiEvents, null,
-                tint     = MaterialTheme.colorScheme.primary,
+                tint     = GlassInk,
                 modifier = Modifier.size(22.dp)
             )
             Spacer(Modifier.width(8.dp))
             Text(
                 text       = "Pencapaian",
                 style      = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                color      = GlassInk
             )
         }
 
         Spacer(Modifier.height(12.dp))
 
-        // Grid 2 kolom
-        val rows = milestones.chunked(2)
-        rows.forEach { rowItems ->
-            Row(
-                modifier              = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                rowItems.forEach { milestone ->
-                    MilestoneCard(
-                        milestone = milestone,
-                        modifier  = Modifier.weight(1f)
+        milestones.forEach { milestone ->
+            ListRow(
+                title = milestone.title,
+                subtitle = milestone.description,
+                artUrl = "",
+                trailing = {
+                    ProgressRing(
+                        percent = if (milestone.isUnlocked) 1f else 0.12f,
+                        color = if (milestone.isUnlocked) GlassInk else GlassInkDim
                     )
                 }
-                // Isi kolom kosong jika ganjil
-                if (rowItems.size == 1) {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
-            }
-            Spacer(Modifier.height(12.dp))
+            )
         }
     }
 }
 
 @Composable
 private fun MilestoneCard(milestone: Milestone, modifier: Modifier = Modifier) {
-    GlassCard(
-        modifier = modifier,
-        shape    = RoundedCornerShape(16.dp),
-        borderColor = if (milestone.isUnlocked)
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-        else
-            Color.White.copy(alpha = 0.08f)
+    GlassPanel(
+        modifier = modifier
     ) {
         Column(
             modifier            = Modifier.padding(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Emoji atau lock icon
+            // Ikon Material (bukan emoji) atau lock
             if (milestone.isUnlocked) {
-                Text(
-                    text     = milestone.emoji,
-                    fontSize = 32.sp
+                Icon(
+                    milestoneIcon(milestone.iconKey), null,
+                    tint     = GlassInk,
+                    modifier = Modifier.size(32.dp)
                 )
             } else {
                 Box(
@@ -450,11 +499,19 @@ private fun MilestoneCard(milestone: Milestone, modifier: Modifier = Modifier) {
                         )
                         .padding(horizontal = 10.dp, vertical = 3.dp)
                 ) {
-                    Text(
-                        text  = "✓ Diraih",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.CheckCircle, null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text  = "Diraih",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
         }
@@ -468,9 +525,8 @@ private fun MoodDetectorSection(
     moodDistribution: List<MoodStatResult>,
     recentMood: MoodStatResult?
 ) {
-    GlassCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape    = RoundedCornerShape(18.dp)
+    GlassPanel(
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -519,7 +575,11 @@ private fun MoodDetectorSection(
                         )
                         Spacer(Modifier.height(6.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(text = mood.emoji, fontSize = 28.sp)
+                            Icon(
+                                moodIcon(mood.iconKey), null,
+                                tint = GlassInk,
+                                modifier = Modifier.size(28.dp)
+                            )
                             Spacer(Modifier.width(10.dp))
                             Column {
                                 Text(
@@ -561,10 +621,11 @@ private fun MoodDetectorSection(
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text     = mood?.emoji ?: "?",
-                            fontSize = 18.sp,
-                            modifier = Modifier.width(28.dp)
+                        Icon(
+                            moodIcon(mood?.iconKey ?: ""),
+                            null,
+                            tint = barColor,
+                            modifier = Modifier.size(20.dp)
                         )
                         Text(
                             text     = mood?.label ?: stat.mood,
@@ -617,7 +678,11 @@ private fun RecentMoodCard(mood: Mood) {
             )
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text = mood.emoji, fontSize = 36.sp)
+                Icon(
+                    moodIcon(mood.iconKey), null,
+                    tint = Color.White,
+                    modifier = Modifier.size(36.dp)
+                )
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(

@@ -53,6 +53,12 @@ import androidx.compose.ui.unit.sp
 import com.zaaam.Zmusic.model.Song
 import com.zaaam.Zmusic.model.entity.SearchHistoryEntity
 import com.zaaam.Zmusic.ui.components.SongItem
+import com.zaaam.Zmusic.ui.glass.AmbientBackground
+import com.zaaam.Zmusic.ui.glass.GlassAmbientNeutral
+import com.zaaam.Zmusic.ui.glass.GlassPanel
+import com.zaaam.Zmusic.ui.glass.ListRow
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 // ── Design tokens — alias ke ZmusicTheme (sumber kebenaran tunggal) ────────────
 // Nilai TIDAK berubah; sebelumnya hardcode duplikat dari token tema.
@@ -72,11 +78,16 @@ fun SearchScreen(
     val state   by viewModel.state.collectAsState()
     val query   by viewModel.query.collectAsState()
     val history by viewModel.searchHistory.collectAsState()
+    // Liquid Glass: ambient netral (jadi berwarna saat mood/kategori difokuskan)
+    val hazeState = rememberHazeState()
 
+    AmbientBackground(
+        sourceColor = GlassAmbientNeutral,
+        topCoverage = 0.5f,
+        modifier = Modifier.hazeSource(state = hazeState)
+    ) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ScreenBg)
+        modifier = Modifier.fillMaxSize()
     ) {
 
         // ── Header ─────────────────────────────────────────────────────────
@@ -94,7 +105,7 @@ fun SearchScreen(
             )
         }
 
-        // ── Glass Search Bar ───────────────────────────────────────────────
+        // ── Search bar = GlassPanel pill (SATU resep glass) ─────────────────
         BasicTextField(
             value          = query,
             onValueChange  = { viewModel.onQueryChange(it) },
@@ -107,12 +118,14 @@ fun SearchScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             decorationBox  = { innerTextField ->
+                GlassPanel(
+                    hazeState = hazeState,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(CardSurface)
-                        .border(0.8.dp, BluePrimary.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
                         .padding(horizontal = 14.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -144,6 +157,7 @@ fun SearchScreen(
                             )
                         }
                     }
+                }
                 }
             }
         )
@@ -198,11 +212,11 @@ fun SearchScreen(
                     )
                     LazyColumn {
                         items(s.results, key = { it.id }) { song ->
-                            SongItem(
-                                song        = song,
-                                onClick     = { onSongClick(song, s.results) },
-                                onLongClick = { onSongLongClick(song) },
-                                modifier    = Modifier.animateItem()
+                            ListRow(
+                                title = song.title,
+                                subtitle = song.artist,
+                                artUrl = song.thumbnailUrl,
+                                onClick = { onSongClick(song, s.results) }
                             )
                         }
                     }
@@ -239,6 +253,7 @@ fun SearchScreen(
             }
             }
         }
+    }
     }
 }
 

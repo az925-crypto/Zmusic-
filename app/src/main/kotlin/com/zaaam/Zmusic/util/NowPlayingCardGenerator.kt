@@ -173,7 +173,7 @@ object NowPlayingCardGenerator {
             isAntiAlias = true
             textAlign   = Paint.Align.CENTER
         }
-        drawCanvas.drawText("♪  Zmusic", size / 2f, size * 0.95f, brandPaint)
+        drawCanvas.drawText("Zmusic", size / 2f, size * 0.95f, brandPaint)
 
         // ── 7. Border tipis ──────────────────────────────────────────────
         val borderPaint = Paint().apply {

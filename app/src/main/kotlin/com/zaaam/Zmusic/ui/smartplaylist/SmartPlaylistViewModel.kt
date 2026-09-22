@@ -16,7 +16,7 @@ data class SmartPlaylist(
     val id: String,
     val name: String,
     val description: String,
-    val emoji: String,
+    val iconKey: String,
     val songs: List<Song>,
     val isLoading: Boolean = false
 )
@@ -52,21 +52,21 @@ class SmartPlaylistViewModel @Inject constructor(
                     id          = "top_picks",
                     name        = "Top Picks",
                     description = "Lagu-lagu yang paling sering kamu putar",
-                    emoji       = "🔥",
+                    iconKey     = "fire",
                     songs       = topPicks
                 ))
                 if (moodMix.isNotEmpty()) add(SmartPlaylist(
                     id          = "mood_mix",
                     name        = "Mood Mix",
                     description = "Sesuai mood pendengaranmu belakangan ini",
-                    emoji       = "✨",
+                    iconKey     = "sparkles",
                     songs       = moodMix
                 ))
                 if (recentFaves.isNotEmpty()) add(SmartPlaylist(
                     id          = "recent_faves",
                     name        = "Recent Faves",
                     description = "Lagu baru yang sudah kamu putar berkali-kali",
-                    emoji       = "💙",
+                    iconKey     = "favorite",
                     songs       = recentFaves
                 ))
             }

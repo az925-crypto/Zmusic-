@@ -144,7 +144,7 @@ internal fun FullLyricsOverlay(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
-                                            text  = line.text.ifBlank { "♪" },
+                                            text  = line.text.ifBlank { "—" },
                                             style = MaterialTheme.typography.headlineMedium.copy(
                                                 brush = Brush.linearGradient(
                                                     listOf(accent.secondary, accent.primary)
@@ -160,7 +160,7 @@ internal fun FullLyricsOverlay(
                                     }
                                 } else {
                                     Text(
-                                        text  = line.text.ifBlank { "♪" },
+                                        text  = line.text.ifBlank { "—" },
                                         style = MaterialTheme.typography.headlineSmall,
                                         color = if (isPast)
                                             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
@@ -333,7 +333,7 @@ internal fun LyricsSection(
                                     label       = "lyric_color"
                                 )
                                 Text(
-                                    text       = line.text.ifBlank { "♪" },
+                                    text       = line.text.ifBlank { "—" },
                                     style      = MaterialTheme.typography.bodyLarge.copy(
                                         shadow = if (isActive) Shadow(
                                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),

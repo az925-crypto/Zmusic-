@@ -29,10 +29,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.SentimentDissatisfied
+import androidx.compose.material.icons.filled.SentimentSatisfied
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -77,9 +82,9 @@ private val WrappedBg = Brush.verticalGradient(
     )
 )
 
-private val moodEmojis = mapOf(
-    "HAPPY" to "😊", "SAD" to "😢", "ENERGETIC" to "⚡",
-    "CHILL" to "😌", "ROMANCE" to "❤️", "HYPE" to "🔥"
+private val moodIconKeys = mapOf(
+    "HAPPY" to "sentiment_happy", "SAD" to "sentiment_sad", "ENERGETIC" to "bolt",
+    "CHILL" to "waves", "ROMANCE" to "favorite", "HYPE" to "fire"
 )
 private val moodColors = mapOf(
     "HAPPY"     to Color(0xFFFFD54F),
@@ -89,6 +94,18 @@ private val moodColors = mapOf(
     "ROMANCE"   to Color(0xFFEC407A),
     "HYPE"      to Color(0xFF8E24AA)
 )
+
+private fun wrappedMoodIcon(iconKey: String): androidx.compose.ui.graphics.vector.ImageVector {
+    return when (iconKey) {
+        "sentiment_happy" -> Icons.Default.SentimentSatisfied
+        "sentiment_sad" -> Icons.Default.SentimentDissatisfied
+        "bolt" -> Icons.Default.Bolt
+        "waves" -> Icons.Default.Waves
+        "favorite" -> Icons.Default.Favorite
+        "fire" -> Icons.Default.LocalFireDepartment
+        else -> Icons.Default.MusicNote
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -106,7 +123,7 @@ fun WrappedScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             TopAppBar(
-                title = { Text("🎵  Listening Wrapped", fontWeight = FontWeight.Bold) },
+                title = { Text("Listening Wrapped", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali")
@@ -145,7 +162,11 @@ fun WrappedScreen(
                 is WrappedState.Empty -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("🎵", fontSize = 64.sp)
+                            Icon(
+                                Icons.Default.MusicNote, null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(64.dp)
+                            )
                             Spacer(Modifier.height(16.dp))
                             Text(
                                 "Belum cukup data",
@@ -232,7 +253,7 @@ private fun WrappedContent(data: WrappedData) {
         // ── Dominant Mood ────────────────────────────────────────────────
         data.dominantMood?.let { mood ->
             AnimatedVisibility(visible = visible, enter = fadeIn(tween(800))) {
-                val emoji = moodEmojis[mood.uppercase()] ?: "🎵"
+                val iconKey = moodIconKeys[mood.uppercase()] ?: "music_note"
                 val color = moodColors[mood.uppercase()] ?: MaterialTheme.colorScheme.primary
 
                 GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
@@ -247,7 +268,11 @@ private fun WrappedContent(data: WrappedData) {
                                 .background(color.copy(alpha = 0.2f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(emoji, fontSize = 28.sp)
+                            Icon(
+                                wrappedMoodIcon(iconKey), null,
+                                tint = color,
+                                modifier = Modifier.size(28.dp)
+                            )
                         }
                         Spacer(Modifier.width(16.dp))
                         Column {
@@ -274,7 +299,7 @@ private fun WrappedContent(data: WrappedData) {
         if (data.topSongs.isNotEmpty()) {
             AnimatedVisibility(visible = visible, enter = fadeIn(tween(900))) {
                 Column {
-                    SectionHeader("🏆  Top Lagu")
+                    SectionHeader("Top Lagu")
                     Spacer(Modifier.height(8.dp))
                     data.topSongs.forEachIndexed { idx, song ->
                         TopSongRow(rank = idx + 1, song = song)
@@ -290,7 +315,7 @@ private fun WrappedContent(data: WrappedData) {
         if (data.topArtists.isNotEmpty()) {
             AnimatedVisibility(visible = visible, enter = fadeIn(tween(1000))) {
                 Column {
-                    SectionHeader("⭐  Top Artis")
+                    SectionHeader("Top Artis")
                     Spacer(Modifier.height(8.dp))
                     data.topArtists.forEachIndexed { idx, artist ->
                         TopArtistRow(rank = idx + 1, artist = artist)
@@ -306,7 +331,7 @@ private fun WrappedContent(data: WrappedData) {
         if (data.moodDistribution.isNotEmpty()) {
             AnimatedVisibility(visible = visible, enter = fadeIn(tween(1100))) {
                 Column {
-                    SectionHeader("🎨  Distribusi Mood")
+                    SectionHeader("Distribusi Mood")
                     Spacer(Modifier.height(8.dp))
                     GlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -325,7 +350,7 @@ private fun WrappedContent(data: WrappedData) {
 
         // ── Footer ───────────────────────────────────────────────────────
         Text(
-            "♪  Dibuat dengan Zmusic",
+            "Dibuat dengan Zmusic",
             style     = MaterialTheme.typography.labelMedium,
             color     = MaterialTheme.colorScheme.primary,
             modifier  = Modifier.align(Alignment.CenterHorizontally)
@@ -446,12 +471,16 @@ private fun TopArtistRow(rank: Int, artist: TopArtistResult) {
 @Composable
 private fun MoodBar(moodStat: MoodStatResult, total: Float) {
     val mood    = moodStat.mood.uppercase()
-    val emoji   = moodEmojis[mood] ?: "🎵"
+    val iconKey = moodIconKeys[mood] ?: "music_note"
     val color   = moodColors[mood] ?: Color(0xFF7C4DFF)
     val percent = if (total > 0) moodStat.playCount / total else 0f
 
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(emoji, fontSize = 18.sp, modifier = Modifier.width(28.dp))
+        Icon(
+            wrappedMoodIcon(iconKey), null,
+            tint = color,
+            modifier = Modifier.size(20.dp)
+        )
         Spacer(Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(

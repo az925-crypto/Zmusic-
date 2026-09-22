@@ -18,6 +18,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.zaaam.Zmusic.model.Song
+import com.zaaam.Zmusic.ui.glass.AmbientBackground
+import com.zaaam.Zmusic.ui.glass.GlassAmbientNeutral
+import com.zaaam.Zmusic.ui.glass.GlassInk
+import com.zaaam.Zmusic.ui.glass.GlassInkDim
+import com.zaaam.Zmusic.ui.theme.rememberAccentColors
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 // ── Background gradient — BATCH 5: navy tema lama diganti token Dark Plum ──
 private val HomeBgGradient = com.zaaam.Zmusic.ui.theme.PageBgPlum
@@ -34,12 +41,17 @@ fun HomeScreen(
     navActions: HomeNavActions = HomeNavActions()
 ) {
     val state by viewModel.state.collectAsState()
+    // Liquid Glass: ambient dari "lanjut diputar", 40% atas lalu fade ke base
+    val heroUrl = (state as? HomeState.Success)?.content?.heroSong?.thumbnailUrl
+    val ambient = rememberAccentColors(heroUrl)
+    val hazeState = rememberHazeState()
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(HomeBgGradient)
+    AmbientBackground(
+        sourceColor = heroUrl?.let { ambient.primary } ?: GlassAmbientNeutral,
+        topCoverage = 0.4f,
+        modifier = Modifier.hazeSource(state = hazeState)
     ) {
+        Box(modifier = Modifier.fillMaxSize()) {
         when (val s = state) {
             is HomeState.Loading -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -61,7 +73,8 @@ fun HomeScreen(
                     onSongLongClick = onSongLongClick,
                     onRefresh       = { viewModel.loadDiscovery() },
                     onLoadMore      = { viewModel.loadMore() },
-                    navActions      = navActions
+                    navActions      = navActions,
+                    hazeState       = hazeState
                 )
             }
             is HomeState.Error -> {
@@ -80,6 +93,7 @@ fun HomeScreen(
                     }
                 }
             }
+        }
         }
     }
 }

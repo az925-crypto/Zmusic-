@@ -80,7 +80,7 @@ class ZmusicApp : Application() {
             // Tanpa ini audioStreams selalu kosong (totalAudio=0) karena YouTube
             // butuh integrity check token untuk ngebalikin format audio.
             YoutubeStreamExtractor.setPoTokenProvider(poTokenProvider)
-            Log.d("ZmusicPoToken", "✅ poToken provider TERDAFTAR ke YoutubeStreamExtractor")
+            Log.d("ZmusicPoToken", "OK poToken provider TERDAFTAR ke YoutubeStreamExtractor")
 
             isNewPipeReady = true
         } catch (e: Exception) {

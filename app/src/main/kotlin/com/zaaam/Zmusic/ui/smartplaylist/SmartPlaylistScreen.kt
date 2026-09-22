@@ -25,6 +25,15 @@ import androidx.compose.ui.unit.sp
 import com.zaaam.Zmusic.model.Song
 import com.zaaam.Zmusic.ui.components.AlbumArt
 
+private fun smartPlaylistIcon(iconKey: String): androidx.compose.ui.graphics.vector.ImageVector {
+    return when (iconKey) {
+        "fire" -> Icons.Default.LocalFireDepartment
+        "sparkles" -> Icons.Default.AutoAwesome
+        "favorite" -> Icons.Default.Favorite
+        else -> Icons.Default.QueueMusic
+    }
+}
+
 // BATCH 5: palet biru-navy tema lama diganti token Dark Plum (ZmusicTheme)
 private val SpBgGradient = com.zaaam.Zmusic.ui.theme.PageBgPlum
 private val BluePrimary   = com.zaaam.Zmusic.ui.theme.AccentMagenta
@@ -116,7 +125,11 @@ fun SmartPlaylistScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.padding(32.dp)
                         ) {
-                            Text("🎵", fontSize = 48.sp)
+                            Icon(
+                                Icons.Default.MusicNote, null,
+                                tint = TextSecondary,
+                                modifier = Modifier.size(48.dp)
+                            )
                             Spacer(Modifier.height(16.dp))
                             Text(
                                 "Belum Ada Data",
@@ -202,7 +215,7 @@ private fun SmartPlaylistCard(
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Emoji avatar
+            // Ikon avatar Material (bukan emoji)
             Box(
                 modifier = Modifier
                     .size(52.dp)
@@ -211,7 +224,11 @@ private fun SmartPlaylistCard(
                     .border(1.dp, BluePrimary.copy(alpha = 0.25f), RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Text(playlist.emoji, fontSize = 24.sp)
+                Icon(
+                    smartPlaylistIcon(playlist.iconKey), null,
+                    tint = BluePrimary,
+                    modifier = Modifier.size(24.dp)
+                )
             }
 
             Spacer(Modifier.width(14.dp))

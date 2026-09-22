@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.TrendingUp
@@ -148,7 +149,11 @@ fun TrendingScreen(
                                 borderColor = com.zaaam.Zmusic.ui.theme.AccentMagenta.copy(alpha = 0.15f)
                             ) {
                                 Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("🔥", fontSize = 20.sp)
+                                    Icon(
+                                        Icons.Default.LocalFireDepartment, null,
+                                        tint = Color.White.copy(alpha = 0.8f),
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                     Spacer(Modifier.width(10.dp))
                                     Text(
                                         "${state.songs.size} lagu trending ditemukan",
