@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -40,7 +39,7 @@ fun AmbientBackground(
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         // Lapisan sumber blur di belakang — sibling dari content(), bukan ancestor.
-        var bgMod: Modifier = Modifier.matchParentSize()
+        var bgMod: Modifier = Modifier.fillMaxSize()
         if (hazeState != null) bgMod = bgMod.haze(hazeState)
         Box(
             bgMod.background(
