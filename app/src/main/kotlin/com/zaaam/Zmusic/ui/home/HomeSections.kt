@@ -42,6 +42,10 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -77,12 +81,16 @@ import com.zaaam.Zmusic.ui.glass.AmbientBackground
 import com.zaaam.Zmusic.ui.glass.GlassAmbientNeutral
 import com.zaaam.Zmusic.ui.glass.GlassInk
 import com.zaaam.Zmusic.ui.glass.GlassInkDim
+import com.zaaam.Zmusic.ui.glass.GlassMarginH
 import com.zaaam.Zmusic.ui.glass.GlassPanel
+import com.zaaam.Zmusic.ui.glass.GlassSurface
+import com.zaaam.Zmusic.ui.glass.GlassType
+import com.zaaam.Zmusic.ui.glass.GlassGreetingSpacing
 import com.zaaam.Zmusic.ui.glass.ListRow
+import com.zaaam.Zmusic.ui.glass.rememberExtractedAccent
 import dev.chrisbanes.haze.HazeState
 import com.zaaam.Zmusic.ui.theme.GradientBaru
 import com.zaaam.Zmusic.ui.theme.GradientAccent
-import com.zaaam.Zmusic.ui.theme.GradientAccentFull
 import com.zaaam.Zmusic.ui.theme.GradientFavorit
 import com.zaaam.Zmusic.ui.theme.GradientKoleksi
 import com.zaaam.Zmusic.ui.theme.GradientMusik
@@ -133,6 +141,9 @@ internal fun HomeContentLayout(
         content.allSongs.drop(14).take(5)
     }
 
+    // Accent dinamis dari lagu terakhir (untuk kartu Lanjut Dengerin)
+    val heroAccent = rememberExtractedAccent(content.heroSong?.thumbnailUrl)
+
     LazyColumn(
         state          = listState,
         modifier       = Modifier.fillMaxSize(),
@@ -147,7 +158,7 @@ internal fun HomeContentLayout(
                     .fillMaxWidth()
                     .padding(top = 8.dp)
             ) {
-                // ── Top bar ────────────────────────────────────────────────
+                // ── Top bar (ikon outline konsisten) ─────────────────────────
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -158,29 +169,29 @@ internal fun HomeContentLayout(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .border(0.5.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                            .background(GlassInk.copy(alpha = 0.08f))
+                            .border(0.5.dp, GlassInk.copy(alpha = 0.12f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            Icons.Default.Person, "Profile",
-                            tint     = Color.White.copy(alpha = 0.8f),
+                            Icons.Outlined.Person, "Profile",
+                            tint     = GlassInkDim,
                             modifier = Modifier.size(20.dp)
                         )
                     }
                     Spacer(Modifier.weight(1f))
                     IconButton(onClick = { navActions.onSearchClick?.invoke() }) {
-                        Icon(Icons.Default.Search, "Search",
-                            tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(22.dp))
+                        Icon(Icons.Outlined.Search, "Search",
+                            tint = GlassInkDim, modifier = Modifier.size(22.dp))
                     }
                     IconButton(onClick = { navActions.onSettingsClick?.invoke() }) {
-                        Icon(Icons.Default.Settings, "Pengaturan",
-                            tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(22.dp))
+                        Icon(Icons.Outlined.Settings, "Pengaturan",
+                            tint = GlassInkDim, modifier = Modifier.size(22.dp))
                     }
                     IconButton(onClick = { navActions.onAboutClick?.invoke() }) {
                         Box {
-                            Icon(Icons.Default.Notifications, "Notifikasi",
-                                tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(22.dp))
+                            Icon(Icons.Outlined.Notifications, "Notifikasi",
+                                tint = GlassInkDim, modifier = Modifier.size(22.dp))
                             Box(
                                 modifier = Modifier
                                     .size(7.dp)
@@ -194,56 +205,53 @@ internal fun HomeContentLayout(
 
                 Spacer(Modifier.height(14.dp))
 
-                // ── Sapaan + headline gradient (gaya mockup 01) ────────────
-                Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                // ── Sapaan + greeting 32sp/700 ───────────────────────────────
+                Column(modifier = Modifier.padding(horizontal = GlassMarginH)) {
                     Text(
                         text  = content.greeting,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        fontSize = GlassType.subtitleSize,
+                        color = GlassInkDim
                     )
                     Spacer(Modifier.height(2.dp))
-                    Row {
-                        Text(
-                            text  = "Mau dengerin ",
-                            style = MaterialTheme.typography.headlineLarge
-                        )
-                        Text(
-                            text  = "apa?",
-                            style = MaterialTheme.typography.headlineLarge.copy(
-                                brush = GradientAccentFull
-                            )
-                        )
-                    }
+                    Text(
+                        text = "Mau dengerin apa?",
+                        fontSize = GlassType.greetingSize,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = GlassGreetingSpacing,
+                        color = GlassInk
+                    )
                 }
 
                 Spacer(Modifier.height(18.dp))
 
-                // ── Kartu "Lanjut dengerin" — GlassPanel Liquid Glass ──────────
+                // ── Kartu "Lanjut dengerin" — GlassSurface + accent dinamis ──
                 content.heroSong?.let { hero ->
-                    GlassPanel(
+                    GlassSurface(
                         hazeState = hazeState,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
+                            .padding(horizontal = GlassMarginH)
                             .clickable { onSongClick(hero, content.featuredSongs.ifEmpty { listOf(hero) }) }
                     ) {
                         Column(modifier = Modifier.padding(20.dp)) {
                             Text(
                                 text          = "LANJUT DENGERIN",
                                 style         = MaterialTheme.typography.labelSmall,
-                                color         = Color(0xFFFF9D5C)
+                                color         = heroAccent
                             )
                             Spacer(Modifier.height(8.dp))
                             Text(
                                 text     = hero.artist,
-                                style    = MaterialTheme.typography.headlineSmall,
+                                fontSize = GlassType.listSize,
+                                fontWeight = FontWeight.SemiBold,
+                                color    = GlassInk,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text     = "${hero.title} · Song",
-                                style    = MaterialTheme.typography.bodyMedium,
-                                color    = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = GlassType.captionSize,
+                                color    = GlassInkDim,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -255,19 +263,19 @@ internal fun HomeContentLayout(
                                     contentScale       = ContentScale.Crop,
                                     modifier           = Modifier
                                         .size(58.dp)
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(RoundedCornerShape(GlassRadiusMedium))
                                 )
                                 Spacer(Modifier.weight(1f))
                                 Box(
                                     modifier = Modifier
                                         .size(52.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFFF3EEFB)),
+                                        .background(heroAccent),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         Icons.Default.PlayArrow, "Putar",
-                                        tint     = Color(0xFF15111D),
+                                        tint     = Color(0xFF0A0A0C),
                                         modifier = Modifier.size(26.dp)
                                     )
                                 }
@@ -287,7 +295,7 @@ internal fun HomeContentLayout(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = GlassMarginH),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 QuickAccessIcon(Icons.Default.Apps, "Favorit", GradientFavorit) { navActions.onLibraryClick?.invoke() }
@@ -345,7 +353,7 @@ internal fun HomeContentLayout(
                 val cols = 3
                 val rows = (content.featuredSongs.size + cols - 1) / cols
                 Column(
-                    modifier              = Modifier.padding(horizontal = 16.dp),
+                    modifier              = Modifier.padding(horizontal = GlassMarginH),
                     verticalArrangement   = Arrangement.spacedBy(10.dp)
                 ) {
                     repeat(rows) { row ->
@@ -377,7 +385,7 @@ internal fun HomeContentLayout(
             item(key = "artistCircles") {
                 SectionHeader(title = "Artis Terpopuler", showViewAll = false)
                 LazyRow(
-                    contentPadding        = PaddingValues(horizontal = 16.dp),
+                    contentPadding        = PaddingValues(horizontal = GlassMarginH),
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     items(topArtists, key = { it.id }) { song ->
@@ -397,7 +405,7 @@ internal fun HomeContentLayout(
             item(key = "trending") {
                 SectionHeader(title = "Trending Sekarang", showViewAll = true, onViewAll = navActions.onViewTrending)
                 LazyRow(
-                    contentPadding        = PaddingValues(horizontal = 16.dp),
+                    contentPadding        = PaddingValues(horizontal = GlassMarginH),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     itemsIndexed(content.trendingSongs, key = { _, song -> "tr_${song.id}" }) { idx, song ->
@@ -420,7 +428,7 @@ internal fun HomeContentLayout(
             item(key = "recent") {
                 SectionHeader(title = "Lanjutkan Mendengarkan", showViewAll = true, onViewAll = navActions.onViewRecent)
                 LazyRow(
-                    contentPadding        = PaddingValues(horizontal = 16.dp),
+                    contentPadding        = PaddingValues(horizontal = GlassMarginH),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(content.recentSongs, key = { it.id }) { song ->
@@ -445,7 +453,7 @@ internal fun HomeContentLayout(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 20.dp, end = 16.dp, top = 24.dp, bottom = 12.dp),
+                        .padding(start = GlassMarginH, end = GlassMarginH, top = 24.dp, bottom = 12.dp),
                     verticalAlignment     = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -494,7 +502,7 @@ internal fun HomeContentLayout(
         item(key = "exploreHeader") {
             SectionHeader(title = "Jelajahi Semua", showViewAll = true, onViewAll = navActions.onViewExplore)
             LazyRow(
-                contentPadding        = PaddingValues(horizontal = 16.dp),
+                contentPadding        = PaddingValues(horizontal = GlassMarginH),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(content.allSongs.take(12), key = { "exp_${it.id}" }) { song ->
@@ -575,7 +583,7 @@ private fun SectionHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 16.dp, top = 24.dp, bottom = 12.dp),
+            .padding(start = GlassMarginH, end = GlassMarginH, top = 24.dp, bottom = 12.dp),
         verticalAlignment     = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {

@@ -82,8 +82,9 @@ import com.zaaam.Zmusic.ui.about.AboutScreen
 import com.zaaam.Zmusic.ui.about.DevScreen
 import com.zaaam.Zmusic.ui.artist.ArtistScreen
 import com.zaaam.Zmusic.ui.artist.ArtistViewModel
-import com.zaaam.Zmusic.ui.glass.FloatingNavBar
 import com.zaaam.Zmusic.ui.glass.GlassMiniPlayerBar
+import com.zaaam.Zmusic.ui.glass.GlassTabBar
+import com.zaaam.Zmusic.ui.glass.rememberExtractedAccent
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
 import com.zaaam.Zmusic.ui.equalizer.EqualizerScreen
@@ -207,6 +208,8 @@ fun ZmusicApp() {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination =  navBackStackEntry?.destination
     val hideBottomBar      =  currentDestination?.route in hideBottomBarRoutes
+    // Accent dinamis tab aktif — dari lagu yang diputar (fallback #FF375F)
+    val tabAccent = rememberExtractedAccent(song?.thumbnailUrl)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -229,10 +232,11 @@ fun ZmusicApp() {
                         )
                     }
 
-                    // ── FloatingNavBar Liquid Glass (SATU resep, persist semua tab) ──
-                    FloatingNavBar(
+                    // ── GlassTabBar Liquid Glass (SATU resep, persist semua tab) ──
+                    GlassTabBar(
                         currentRoute = currentDestination?.route,
                         hazeState = hazeState,
+                        accent = tabAccent,
                         onItemClick = { route ->
                             val screen = bottomNavItems.firstOrNull { it.screen.route == route }?.screen
                                 ?: Screen.Home
