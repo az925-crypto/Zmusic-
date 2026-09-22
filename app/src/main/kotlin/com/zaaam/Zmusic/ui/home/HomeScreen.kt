@@ -25,7 +25,6 @@ import com.zaaam.Zmusic.ui.glass.GlassInk
 import com.zaaam.Zmusic.ui.glass.GlassInkDim
 import com.zaaam.Zmusic.ui.theme.rememberAccentColors
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.haze
 
 // ── Background gradient — BATCH 5: navy tema lama diganti token Dark Plum ──
 private val HomeBgGradient = com.zaaam.Zmusic.ui.theme.PageBgPlum
@@ -50,7 +49,7 @@ fun HomeScreen(
     AmbientBackground(
         sourceColor = heroUrl?.let { ambient.primary } ?: GlassAmbientNeutral,
         topCoverage = 0.4f,
-        modifier = Modifier.haze(hazeState)
+        hazeState = hazeState
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
         when (val s = state) {

@@ -68,7 +68,6 @@ import com.zaaam.Zmusic.ui.glass.ProgressRing
 import com.zaaam.Zmusic.ui.theme.MoodGradientColors
 import com.zaaam.Zmusic.util.toHoursMinutesString
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.haze
 
 private fun getMoodEnum(moodName: String): Mood? =
     Mood.values().firstOrNull { it.name.equals(moodName, ignoreCase = true) }
@@ -126,7 +125,7 @@ fun StatsScreen(viewModel: StatsViewModel) {
         AmbientBackground(
             sourceColor = ambientSource,
             topCoverage = 0.5f,
-            modifier = Modifier.haze(hazeState)
+            hazeState = hazeState
         ) {
         Column(
             modifier = Modifier

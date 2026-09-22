@@ -102,7 +102,6 @@ import com.zaaam.Zmusic.ui.glass.GlassInkDim
 import com.zaaam.Zmusic.ui.glass.GlassPanel
 import com.zaaam.Zmusic.ui.glass.GlassType
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.haze
 import com.zaaam.Zmusic.ui.theme.rememberAccentColors
 import com.zaaam.Zmusic.util.AudioVisualizerView
 import com.zaaam.Zmusic.util.DownloadState
@@ -345,7 +344,7 @@ fun PlayerScreen(
     AmbientBackground(
         sourceColor = dynamicBgColor ?: accent.primary,
         topCoverage = 0.6f,
-        modifier = Modifier.haze(hazeState)
+        hazeState = hazeState
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(

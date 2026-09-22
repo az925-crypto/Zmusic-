@@ -77,7 +77,6 @@ import com.zaaam.Zmusic.ui.glass.GlassAmbientNeutral
 import com.zaaam.Zmusic.ui.glass.GlassPanel
 import com.zaaam.Zmusic.ui.glass.ListRow
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.haze
 
 // ── Design tokens — alias ke ZmusicTheme (sumber kebenaran tunggal) ────────────
 // Nilai TIDAK berubah; sebelumnya hardcode duplikat dari token tema.
@@ -137,7 +136,7 @@ fun LibraryScreen(
         AmbientBackground(
             sourceColor = GlassAmbientNeutral,
             topCoverage = 0.5f,
-            modifier = Modifier.haze(hazeState)
+            hazeState = hazeState
         ) {
         Column(modifier = Modifier.fillMaxSize()) {
 
