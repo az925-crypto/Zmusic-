@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,6 +29,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,8 +41,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -55,8 +53,14 @@ import com.zaaam.Zmusic.model.Song
 import com.zaaam.Zmusic.model.entity.SearchHistoryEntity
 import com.zaaam.Zmusic.ui.components.SongItem
 import com.zaaam.Zmusic.ui.glass.AmbientBackground
+import com.zaaam.Zmusic.ui.glass.BrowseTile
 import com.zaaam.Zmusic.ui.glass.GlassAmbientNeutral
-import com.zaaam.Zmusic.ui.glass.GlassPanel
+import com.zaaam.Zmusic.ui.glass.GlassInk
+import com.zaaam.Zmusic.ui.glass.GlassInkDim
+import com.zaaam.Zmusic.ui.glass.GlassMarginH
+import com.zaaam.Zmusic.ui.glass.GlassRadiusMedium
+import com.zaaam.Zmusic.ui.glass.GlassSurface
+import com.zaaam.Zmusic.ui.glass.GlassType
 import com.zaaam.Zmusic.ui.glass.ListRow
 import dev.chrisbanes.haze.HazeState
 
@@ -90,37 +94,36 @@ fun SearchScreen(
         modifier = Modifier.fillMaxSize()
     ) {
 
-        // ── Header ─────────────────────────────────────────────────────────
+        // ── Header (transparent di atas ambient, tanpa gradient ungu) ──────
         Column(
             modifier = Modifier.padding(
-                start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp
+                start = GlassMarginH, end = GlassMarginH, top = 20.dp, bottom = 4.dp
             )
         ) {
             Text(
                 text          = "Cari",
-                fontSize      = 24.sp,
-                fontWeight    = FontWeight.Bold,
-                color         = TextPrimary,
-                letterSpacing = (-0.3).sp
+                fontSize      = GlassType.sectionSize,
+                fontWeight    = FontWeight.SemiBold,
+                color         = GlassInk
             )
         }
 
-        // ── Search bar = GlassPanel pill (SATU resep glass) ─────────────────
+        // ── Search bar = GlassSurface corner Medium ────────────────────────
         BasicTextField(
             value          = query,
             onValueChange  = { viewModel.onQueryChange(it) },
             singleLine     = true,
-            textStyle      = TextStyle(color = TextPrimary, fontSize = 14.sp),
+            textStyle      = TextStyle(color = GlassInk, fontSize = GlassType.listSize),
             cursorBrush    = SolidColor(BluePrimary),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { viewModel.search(query) }),
             modifier       = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = GlassMarginH, vertical = 12.dp),
             decorationBox  = { innerTextField ->
-                GlassPanel(
+                GlassSurface(
                     hazeState = hazeState,
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                    cornerRadius = GlassRadiusMedium,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                 Row(
@@ -130,8 +133,8 @@ fun SearchScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        Icons.Default.Search, null,
-                        tint     = TextSecondary,
+                        Icons.Outlined.Search, null,
+                        tint     = GlassInkDim,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(10.dp))
@@ -139,8 +142,8 @@ fun SearchScreen(
                         if (query.isEmpty()) {
                             Text(
                                 "Judul, artis, mood...",
-                                fontSize = 14.sp,
-                                color    = TextSecondary.copy(alpha = 0.55f)
+                                fontSize = GlassType.listSize,
+                                color    = GlassInkDim
                             )
                         }
                         innerTextField()
@@ -152,7 +155,7 @@ fun SearchScreen(
                         ) {
                             Icon(
                                 Icons.Default.Clear, "Bersihkan",
-                                tint     = TextSecondary,
+                                tint     = GlassInkDim,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -257,23 +260,23 @@ fun SearchScreen(
     }
 }
 
-// ── Grid Jelajahi gaya mockup ─────────────────────────────────────────────────
+// ── Grid Jelajahi — BrowseTile 16:10 full-bleed (tanpa blob) ───────────────
 
 @Composable
 private fun JelajahiGrid(onCategoryClick: (String) -> Unit) {
-    data class Cat(val label: String, val query: String, val bg: Color, val blob: List<Color>)
+    data class Cat(val label: String, val query: String, val bg: Color)
     val cats = listOf(
-        Cat("Galau",    "lagu galau indonesia",  Color(0xFF3A1F3D), listOf(Color(0xFFFF5F6D), Color(0xFFFFC371))),
-        Cat("Fokus",    "musik fokus belajar",   Color(0xFF1F2B3D), listOf(Color(0xFF2CCCFF), Color(0xFFB66BFF))),
-        Cat("Indo Pop", "lagu pop indonesia",    Color(0xFF3D2E1F), listOf(Color(0xFFF7B733), Color(0xFFFC4A1A))),
-        Cat("Santai",   "lagu santai akustik",   Color(0xFF1F3D2E), listOf(Color(0xFF43E97B), Color(0xFF38F9D7)))
+        Cat("Galau",    "lagu galau indonesia",  Color(0xFF3A1F3D)),
+        Cat("Fokus",    "musik fokus belajar",   Color(0xFF1F2B3D)),
+        Cat("Indo Pop", "lagu pop indonesia",    Color(0xFF3D2E1F)),
+        Cat("Santai",   "lagu santai akustik",   Color(0xFF1F3D2E))
     )
-    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+    Column(modifier = Modifier.padding(horizontal = GlassMarginH)) {
         Text(
             text       = "Jelajahi",
-            fontSize   = 16.sp,
+            fontSize   = GlassType.sectionSize,
             fontWeight = FontWeight.SemiBold,
-            color      = TextPrimary,
+            color      = GlassInk,
             modifier   = Modifier.padding(vertical = 12.dp)
         )
         cats.chunked(2).forEach { rowCats ->
@@ -282,33 +285,13 @@ private fun JelajahiGrid(onCategoryClick: (String) -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 rowCats.forEach { cat ->
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(92.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(cat.bg)
-                            .clickable { onCategoryClick(cat.query) }
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(70.dp)
-                                .align(Alignment.BottomEnd)
-                                .offset(x = 18.dp, y = 18.dp)
-                                .rotate(25f)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Brush.linearGradient(cat.blob))
-                        )
-                        Text(
-                            text       = cat.label,
-                            fontSize   = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color      = TextPrimary,
-                            modifier   = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(start = 14.dp, bottom = 12.dp)
-                        )
-                    }
+                    BrowseTile(
+                        title = cat.label,
+                        imageUrl = null,
+                        fallbackColor = cat.bg,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onCategoryClick(cat.query) }
+                    )
                 }
                 if (rowCats.size == 1) Spacer(Modifier.weight(1f))
             }

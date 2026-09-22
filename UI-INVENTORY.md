@@ -18,7 +18,7 @@ Legenda status glass: ✅ = sudah GlassPanel/AmbientBackground/ListRow · ⬜ = 
 | # | Route | File | Section dalam | Status |
 |---|-------|------|---------------|--------|
 | 1 | `home` | `ui/home/HomeScreen.kt` + `HomeSections.kt` | Greeting 32/700, hero `GlassSurface`+accent, margin 20, top bar outline, Quick Access, Featured, Artis, Trending, Lanjutkan, Pilihan Cepat, Jelajahi + list | ✅ tahap 3 |
-| 2 | `search` | `ui/search/SearchScreen.kt` (387) | Search bar, `SearchHistorySection`, `JelajahiGrid`, hasil (Loading/Success/Empty/Error) | ✅ |
+| 2 | `search` | `ui/search/SearchScreen.kt` | Header transparan 20/600, searchbar `GlassSurface` Medium, grid `BrowseTile` tanpa blob, hasil `ListRow` | ✅ tahap 4 |
 | 3 | `library` | `ui/library/LibraryScreen.kt` (751) | Header+subtitle, segmented Playlist/Tersimpan/Smart, `PlaylistTab` (empty+list), `DownloadedTab`, `SmartPlaylistEntryTab`, FAB buat+Import/Export, dialog buat/export-picker | ✅ |
 | 4 | `stats` | `ui/stats/StatsScreen.kt` (703) | Summary cards, `StreakCard`, `MoodDetectorSection`+`RecentMoodCard`, Top Songs, Top Artists, `MilestonesSection` | ✅ |
 | 5 | `mood` | `ui/mood/MoodScreen.kt` (255) | Grid `MoodCard`, header hasil, list lagu | ⬜ |
