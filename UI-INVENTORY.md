@@ -8,7 +8,7 @@ Legenda status glass: ✅ = sudah GlassPanel/AmbientBackground/ListRow · ⬜ = 
 
 ## 1. Scaffold-level (`ui/MainActivity.kt`) — 1x pasang, tampil di semua tab
 
-- [x] `FloatingNavBar` (glass, `ui/glass/FloatingNavBar.kt`) — pil 5 tab: Home/Cari/Koleksi/Statistik/Mood
+- [x] `GlassTabBar` (glass, `ui/glass/GlassTabBar.kt`) — pil 64dp 5 tab: Home/Cari/Koleksi/Statistik/Mood, margin 16, accent dinamis dari lagu jalan
 - [x] `GlassMiniPlayerBar` (glass, `ui/glass/GlassMiniPlayer.kt`) — persist semua layar KECUALI Now Playing
 - [ ] Dialog "Tambah ke Playlist" + "Belum Ada Playlist" (AlertDialog di `ZmusicApp()`)
 - [ ] Transisi antar layar (fade+scale di `NavHost`)
@@ -17,7 +17,7 @@ Legenda status glass: ✅ = sudah GlassPanel/AmbientBackground/ListRow · ⬜ = 
 
 | # | Route | File | Section dalam | Status |
 |---|-------|------|---------------|--------|
-| 1 | `home` | `ui/home/HomeScreen.kt` + `HomeSections.kt` (1012) | Hero "Lanjut dengerin", Quick Access, Warning banner, Featured grid, Artis Terpopuler, Trending, Lanjutkan Mendengarkan, Pilihan Cepat, Jelajahi Semua + list vertikal | ✅ |
+| 1 | `home` | `ui/home/HomeScreen.kt` + `HomeSections.kt` | Greeting 32/700, hero `GlassSurface`+accent, margin 20, top bar outline, Quick Access, Featured, Artis, Trending, Lanjutkan, Pilihan Cepat, Jelajahi + list | ✅ tahap 3 |
 | 2 | `search` | `ui/search/SearchScreen.kt` (387) | Search bar, `SearchHistorySection`, `JelajahiGrid`, hasil (Loading/Success/Empty/Error) | ✅ |
 | 3 | `library` | `ui/library/LibraryScreen.kt` (751) | Header+subtitle, segmented Playlist/Tersimpan/Smart, `PlaylistTab` (empty+list), `DownloadedTab`, `SmartPlaylistEntryTab`, FAB buat+Import/Export, dialog buat/export-picker | ✅ |
 | 4 | `stats` | `ui/stats/StatsScreen.kt` (703) | Summary cards, `StreakCard`, `MoodDetectorSection`+`RecentMoodCard`, Top Songs, Top Artists, `MilestonesSection` | ✅ |
@@ -41,7 +41,7 @@ Legenda status glass: ✅ = sudah GlassPanel/AmbientBackground/ListRow · ⬜ = 
 ## 4. Komponen reusable (pakai ulang, JANGAN bikin tandingan per layar)
 
 `ui/glass/` (resep tunggal — Liquid Glass):
-- [x] `GlassTokens.kt` · [x] `GlassPanel.kt` · [x] `AmbientBackground.kt` · [x] `FloatingNavBar.kt` · [x] `GlassMiniPlayer.kt` · [x] `ListRow.kt` · [x] `ProgressRing.kt`
+- [x] `GlassTokens.kt` · [x] `GlassPanel.kt` · [x] `GlassSurface.kt` · [x] `AmbientBackground.kt` · [x] `GlassTabBar.kt` · [x] `GlassMiniPlayer.kt` · [x] `ListRow.kt` · [x] `ProgressRing.kt` · [x] `BrowseTile.kt` · [x] `MoodCard.kt` · [x] `EmptyState.kt` · [x] `AccentExtract.kt`
 
 `ui/components/` (lama — unifikasi bertahap ke glass, lihat hutang #13 di `CLAUDE.md`):
 - [ ] `AlbumArt.kt` (dipakai ListRow + miniplayer + semua row) — PERTAHANKAN, dipakai glass
