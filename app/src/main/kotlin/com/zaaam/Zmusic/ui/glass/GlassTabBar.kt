@@ -9,6 +9,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -17,6 +27,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
+import androidx.compose.ui.graphics.vector.ImageVector
+
+data class GlassNavItem(
+    val route: String,
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector
+)
+
+val glassNavItems = listOf(
+    GlassNavItem("home", "Home", Icons.Default.Home, Icons.Outlined.Home),
+    GlassNavItem("search", "Cari", Icons.Default.Search, Icons.Outlined.Search),
+    GlassNavItem("library", "Koleksi", Icons.Default.Favorite, Icons.Outlined.FavoriteBorder),
+    GlassNavItem("stats", "Statistik", Icons.Default.ShowChart, Icons.Default.ShowChart),
+    GlassNavItem("mood", "Mood", Icons.Default.Person, Icons.Outlined.Person)
+)
 
 /**
  * GlassTabBar — floating pill global (pengganti FloatingNavBar lama).
