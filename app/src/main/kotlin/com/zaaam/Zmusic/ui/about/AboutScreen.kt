@@ -22,9 +22,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zaaam.Zmusic.BuildConfig
 import com.zaaam.Zmusic.ui.components.GlassCard
+import com.zaaam.Zmusic.ui.glass.AmbientBackground
+import com.zaaam.Zmusic.ui.glass.GlassAmbientNeutral
+import dev.chrisbanes.haze.HazeState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,10 +47,18 @@ fun AboutScreen(
     onNavigateBack: () -> Unit,
     onDevPageClick: (() -> Unit)? = null
 ) {
+    val hazeState = remember { HazeState() }
+    AmbientBackground(
+        sourceColor = GlassAmbientNeutral,
+        topCoverage = 0.4f,
+        hazeState = hazeState
+    ) {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title          = { Text("Tentang Aplikasi") },
+                colors         = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali")
@@ -201,6 +215,7 @@ fun AboutScreen(
 
             Spacer(Modifier.height(24.dp))
         }
+    }
     }
 }
 

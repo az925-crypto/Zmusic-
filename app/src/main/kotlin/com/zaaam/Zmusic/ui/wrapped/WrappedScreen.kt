@@ -71,6 +71,8 @@ import com.zaaam.Zmusic.model.entity.MoodStatResult
 import com.zaaam.Zmusic.model.entity.TopArtistResult
 import com.zaaam.Zmusic.model.entity.TopSongResult
 import com.zaaam.Zmusic.ui.components.GlassCard
+import com.zaaam.Zmusic.ui.glass.AmbientBackground
+import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
 
 private val WrappedBg = Brush.verticalGradient(
@@ -115,11 +117,12 @@ fun WrappedScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val mode  by viewModel.mode.collectAsState()
+    val hazeState = remember { HazeState() }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(WrappedBg)
+    AmbientBackground(
+        sourceColor = com.zaaam.Zmusic.ui.theme.AccentViolet,
+        topCoverage = 0.45f,
+        hazeState = hazeState
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             TopAppBar(

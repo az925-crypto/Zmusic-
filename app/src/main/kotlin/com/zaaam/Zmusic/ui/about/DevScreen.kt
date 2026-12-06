@@ -47,11 +47,15 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zaaam.Zmusic.ui.components.GlassCard
+import com.zaaam.Zmusic.ui.glass.AmbientBackground
+import com.zaaam.Zmusic.ui.glass.GlassAmbientNeutral
+import dev.chrisbanes.haze.HazeState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DevScreen(onNavigateBack: () -> Unit) {
     val context = LocalContext.current
+    val hazeState = androidx.compose.runtime.remember { HazeState() }
 
     fun openUrl(url: String) {
         try {
@@ -62,10 +66,17 @@ fun DevScreen(onNavigateBack: () -> Unit) {
         }
     }
 
+    AmbientBackground(
+        sourceColor = GlassAmbientNeutral,
+        topCoverage = 0.4f,
+        hazeState = hazeState
+    ) {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title          = { Text("Pengembang") },
+                colors         = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali")
@@ -203,6 +214,7 @@ fun DevScreen(onNavigateBack: () -> Unit) {
 
             Spacer(Modifier.height(24.dp))
         }
+    }
     }
 }
 

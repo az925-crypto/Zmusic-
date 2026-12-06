@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -33,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +49,8 @@ import coil.compose.AsyncImage
 import com.zaaam.Zmusic.model.Song
 import com.zaaam.Zmusic.ui.components.GlassCard
 import com.zaaam.Zmusic.ui.components.StateDisplay
+import com.zaaam.Zmusic.ui.glass.AmbientBackground
+import dev.chrisbanes.haze.HazeState
 import com.zaaam.Zmusic.util.toTimeString
 
 // BATCH 5: gradient navy tema lama diganti token Dark Plum (ZmusicTheme)
@@ -60,18 +64,20 @@ fun TrendingScreen(
     onBack: () -> Unit
 ) {
     val state by viewModel.state.collectAsState()
+    val hazeState = remember { HazeState() }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(PageBgGradient)
+    AmbientBackground(
+        sourceColor = com.zaaam.Zmusic.ui.theme.AccentMagenta,
+        topCoverage = 0.4f,
+        hazeState = hazeState
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // ── Top Bar ──
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 4.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                    .statusBarsPadding()
+                    .padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
@@ -138,7 +144,7 @@ fun TrendingScreen(
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                            start = 16.dp, end = 16.dp, bottom = 100.dp, top = 4.dp
+                            start = 16.dp, end = 16.dp, bottom = 128.dp, top = 4.dp
                         ),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {

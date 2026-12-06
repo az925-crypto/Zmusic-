@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -59,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.zaaam.Zmusic.model.Song
+import com.zaaam.Zmusic.ui.glass.AmbientBackground
+import dev.chrisbanes.haze.HazeState
 
 private fun genreIcon(iconKey: String): androidx.compose.ui.graphics.vector.ImageVector {
     return when (iconKey) {
@@ -87,18 +90,20 @@ fun ExploreScreen(
     onBack: () -> Unit
 ) {
     val state by viewModel.state.collectAsState()
+    val hazeState = androidx.compose.runtime.remember { HazeState() }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(PageBgGradient)
+    AmbientBackground(
+        sourceColor = Color(0xFF4ECDC4),
+        topCoverage = 0.4f,
+        hazeState = hazeState
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // ── Top Bar ──
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 4.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                    .statusBarsPadding()
+                    .padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
@@ -131,7 +136,7 @@ fun ExploreScreen(
             // ── Genre sections ──
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 100.dp)
+                contentPadding = PaddingValues(bottom = 128.dp)
             ) {
                 itemsIndexed(state.genres) { index, genre ->
                     GenreSectionRow(

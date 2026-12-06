@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.sp
 import com.zaaam.Zmusic.model.Song
 import com.zaaam.Zmusic.model.entity.toSong
 import com.zaaam.Zmusic.ui.components.AlbumArt
+import com.zaaam.Zmusic.ui.glass.AmbientBackground
+import dev.chrisbanes.haze.HazeState
 
 // ── Design tokens ──────────────────────────────────────────────────────────────
 private val ScreenBg      = Color(0xFF0C0A12)   // Bg0
@@ -85,27 +87,19 @@ fun PlaylistDetailScreen(
         else           -> " · ${totalMin / 60}j ${totalMin % 60}m"
     }
     val subtitleText = "${songs.size} lagu$durationText"
+    val hazeState = remember { HazeState() }
 
+    AmbientBackground(
+        sourceColor = AccentB,
+        topCoverage = 0.45f,
+        hazeState = hazeState
+    ) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ScreenBg)
+        modifier = Modifier.fillMaxSize()
     ) {
         // ── Hero Header ────────────────────────────────────────────────────
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        colorStops = arrayOf(
-                            0f   to Color(0xFF2B1530),
-                            0.6f to Color(0xFF160F1E),
-                            1f   to ScreenBg
-                        ),
-                        start = androidx.compose.ui.geometry.Offset(0f, 0f),
-                        end   = androidx.compose.ui.geometry.Offset(0f, Float.POSITIVE_INFINITY)
-                    )
-                )
+            modifier = Modifier.fillMaxWidth()
         ) {
             Box(
                 modifier = Modifier
@@ -238,7 +232,7 @@ fun PlaylistDetailScreen(
 
         // ── Song List ──────────────────────────────────────────────────────
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 128.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             itemsIndexed(songs, key = { _, s -> s.id }) { index, song ->
@@ -250,6 +244,7 @@ fun PlaylistDetailScreen(
                 )
             }
         }
+    }
     }
 }
 

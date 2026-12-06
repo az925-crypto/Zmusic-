@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zaaam.Zmusic.model.Song
 import com.zaaam.Zmusic.ui.components.AlbumArt
+import com.zaaam.Zmusic.ui.glass.AmbientBackground
+import dev.chrisbanes.haze.HazeState
 
 private fun smartPlaylistIcon(iconKey: String): androidx.compose.ui.graphics.vector.ImageVector {
     return when (iconKey) {
@@ -56,19 +58,21 @@ fun SmartPlaylistScreen(
 
     // Which playlist is expanded (null = none)
     var expandedId by remember { mutableStateOf<String?>(null) }
+    val hazeState = remember { HazeState() }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SpBgGradient)
+    AmbientBackground(
+        sourceColor = BluePrimary,
+        topCoverage = 0.4f,
+        hazeState = hazeState
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
 
             // ── Top Bar ───────────────────────────────────────────────────
             Row(
                 modifier          = Modifier
                     .fillMaxWidth()
-                    .padding(start = 4.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                    .statusBarsPadding()
+                    .padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onNavigateBack) {

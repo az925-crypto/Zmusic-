@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -53,6 +54,8 @@ import coil.compose.AsyncImage
 import com.zaaam.Zmusic.model.Song
 import com.zaaam.Zmusic.model.entity.RecentSongResult
 import com.zaaam.Zmusic.ui.components.GlassCard
+import com.zaaam.Zmusic.ui.glass.AmbientBackground
+import dev.chrisbanes.haze.HazeState
 
 // BATCH 5: gradient navy tema lama diganti token Dark Plum (ZmusicTheme)
 private val PageBgGradient = com.zaaam.Zmusic.ui.theme.PageBgPlum
@@ -90,17 +93,20 @@ fun RecentlyPlayedScreen(
         )
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(PageBgGradient)
+    val hazeState = remember { HazeState() }
+
+    AmbientBackground(
+        sourceColor = Color(0xFFAB7BF5),
+        topCoverage = 0.4f,
+        hazeState = hazeState
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // ── Top Bar ──
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 4.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
+                    .statusBarsPadding()
+                    .padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
@@ -163,7 +169,7 @@ fun RecentlyPlayedScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 100.dp, top = 4.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 128.dp, top = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     // ── Summary card ──

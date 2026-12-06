@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zaaam.Zmusic.model.Song
 import com.zaaam.Zmusic.ui.components.AlbumArt
+import com.zaaam.Zmusic.ui.glass.AmbientBackground
+import dev.chrisbanes.haze.HazeState
 
 // BATCH 5: palet biru-navy tema lama diganti token Dark Plum (ZmusicTheme)
 private val ArtistBgGradient = com.zaaam.Zmusic.ui.theme.PageBgPlum
@@ -43,13 +45,18 @@ fun ArtistScreen(
 ) {
     val state      by viewModel.state.collectAsState()
     val artistName by viewModel.artistName.collectAsState()
+    val hazeState = remember { HazeState() }
 
-    Box(modifier = Modifier.fillMaxSize().background(ArtistBgGradient)) {
-        Column(modifier = Modifier.fillMaxSize()) {
+    AmbientBackground(
+        sourceColor = BluePrimary,
+        topCoverage = 0.4f,
+        hazeState = hazeState
+    ) {
+        Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
 
             // ── Top Bar ───────────────────────────────────────────────────
             Row(
-                modifier          = Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                modifier          = Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onNavigateBack) {

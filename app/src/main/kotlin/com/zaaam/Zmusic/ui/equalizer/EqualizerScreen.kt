@@ -28,7 +28,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zaaam.Zmusic.ui.glass.AmbientBackground
+import com.zaaam.Zmusic.ui.glass.GlassPanel
 import com.zaaam.Zmusic.util.EqPreset
+import dev.chrisbanes.haze.HazeState
 
 // BATCH 5: palet biru-navy tema lama diganti token Dark Plum (ZmusicTheme)
 private val EqBgGradient  = com.zaaam.Zmusic.ui.theme.PageBgPlum
@@ -51,13 +54,18 @@ fun EqualizerScreen(
     val levelRange   by viewModel.levelRange.collectAsState()
     val numBands     by viewModel.numberOfBands.collectAsState()
     val activePreset by viewModel.activePreset.collectAsState()
+    val hazeState = remember { HazeState() }
 
-    Box(modifier = Modifier.fillMaxSize().background(EqBgGradient)) {
-        Column(modifier = Modifier.fillMaxSize()) {
+    AmbientBackground(
+        sourceColor = BluePrimary,
+        topCoverage = 0.4f,
+        hazeState = hazeState
+    ) {
+        Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
 
             // ── Top Bar ───────────────────────────────────────────────────
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onNavigateBack) { Icon(Icons.Default.ArrowBack, "Kembali", tint = Color.White) }
@@ -81,11 +89,12 @@ fun EqualizerScreen(
             Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                 Spacer(Modifier.height(8.dp))
 
-                // ── EQ Sliders ────────────────────────────────────────────
-                Box(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(CardSurface).border(1.dp, CardBorder, RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 20.dp)
+                // ── EQ Sliders (Liquid GlassPanel) ────────────────────────
+                GlassPanel(
+                    hazeState = hazeState,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("+${(levelRange.second) / 100} dB", fontSize = 10.sp, color = TextSecondary)
                             Text("0 dB", fontSize = 10.sp, color = TextSecondary)

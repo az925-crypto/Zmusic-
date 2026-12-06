@@ -22,6 +22,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zaaam.Zmusic.data.SettingsRepository
+import com.zaaam.Zmusic.ui.glass.AmbientBackground
+import com.zaaam.Zmusic.ui.glass.GlassAmbientNeutral
+import dev.chrisbanes.haze.HazeState
 
 private val SettingsBgGradient = Brush.verticalGradient(
     colorStops = arrayOf(
@@ -80,9 +83,15 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigateBack: () -> Unit) {
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(SettingsBgGradient)) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Row(modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val hazeState = remember { HazeState() }
+
+    AmbientBackground(
+        sourceColor = GlassAmbientNeutral,
+        topCoverage = 0.4f,
+        hazeState = hazeState
+    ) {
+        Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
+            Row(modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onNavigateBack) { Icon(Icons.Default.ArrowBack, "Kembali", tint = Color.White) }
                 Icon(Icons.Default.Settings, null, tint = BluePrimary, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(8.dp))
