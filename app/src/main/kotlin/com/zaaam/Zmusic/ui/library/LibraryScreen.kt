@@ -115,6 +115,9 @@ fun LibraryScreen(
     var selectedTab         by remember { mutableIntStateOf(0) }
     var showIoMenu          by remember { mutableStateOf(false) }   // dropdown export/import
     var showExportPicker    by remember { mutableStateOf(false) }   // dialog pilih playlist
+    var showSpotifyDialog   by remember { mutableStateOf(false) }
+    var spotifyInput        by remember { mutableStateOf("") }
+    val spotifyImportState  by viewModel.spotifyImportState.collectAsState()
 
     // ── File picker untuk Import ───────────────────────────────────────────
     val importLauncher = rememberLauncherForActivityResult(
@@ -343,6 +346,17 @@ fun LibraryScreen(
                                 importLauncher.launch(arrayOf("application/json", "*/*"))
                             }
                         )
+                        DropdownMenuItem(
+                            text = { Text("Import dari Spotify", color = TextPrimary, fontSize = 13.sp) },
+                            leadingIcon = {
+                                Icon(Icons.Default.PlaylistPlay, null, tint = Color(0xFF1DB954), modifier = Modifier.size(18.dp))
+                            },
+                            onClick = {
+                                showIoMenu = false
+                                viewModel.resetSpotifyImportState()
+                                showSpotifyDialog = true
+                            }
+                        )
                     }
                 }
 
@@ -363,6 +377,108 @@ fun LibraryScreen(
                     )
                 }
             }
+        }
+
+        // ── Dialog Import dari Spotify ────────────────────────────────────
+        if (showSpotifyDialog) {
+            val isImporting = spotifyImportState is SpotifyImportUiState.Importing
+            AlertDialog(
+                onDismissRequest = {
+                    if (!isImporting) {
+                        showSpotifyDialog = false
+                        viewModel.resetSpotifyImportState()
+                    }
+                },
+                containerColor = Color(0xFF1E1828),
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.PlaylistPlay,
+                            contentDescription = null,
+                            tint = Color(0xFF1DB954),
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Import dari Spotify", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    }
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "Tempel link atau URI playlist, album, atau lagu publik Spotify.",
+                            fontSize = 12.sp,
+                            color = TextSecondary
+                        )
+                        androidx.compose.material3.OutlinedTextField(
+                            value = spotifyInput,
+                            onValueChange = { spotifyInput = it },
+                            enabled = !isImporting,
+                            singleLine = true,
+                            placeholder = {
+                                Text("https://open.spotify.com/playlist/...", fontSize = 12.sp, color = TextSecondary)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        when (val st = spotifyImportState) {
+                            is SpotifyImportUiState.Importing -> {
+                                val label = if (st.total > 0) {
+                                    "Mencocokkan ${st.done}/${st.total} lagu${if (st.playlistName.isNotBlank()) " · ${st.playlistName}" else ""}..."
+                                } else {
+                                    "Mengambil data dari Spotify..."
+                                }
+                                Text(label, fontSize = 12.sp, color = Color(0xFF1DB954))
+                                if (st.total > 0) {
+                                    androidx.compose.material3.LinearProgressIndicator(
+                                        progress = { (st.done.toFloat() / st.total).coerceIn(0f, 1f) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = Color(0xFF1DB954)
+                                    )
+                                } else {
+                                    androidx.compose.material3.LinearProgressIndicator(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = Color(0xFF1DB954)
+                                    )
+                                }
+                            }
+                            is SpotifyImportUiState.Error -> {
+                                Text(
+                                    text = st.message,
+                                    fontSize = 12.sp,
+                                    color = Color(0xFFFF6B8A)
+                                )
+                            }
+                            else -> {}
+                        }
+                    }
+                },
+                confirmButton = {
+                    if (!isImporting) {
+                        Button(
+                            onClick = {
+                                viewModel.importFromSpotify(spotifyInput) {
+                                    spotifyInput = ""
+                                    showSpotifyDialog = false
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1DB954))
+                        ) {
+                            Text("Import", color = Color(0xFF0A0A0C), fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        if (isImporting) {
+                            viewModel.cancelSpotifyImport()
+                        } else {
+                            showSpotifyDialog = false
+                            viewModel.resetSpotifyImportState()
+                        }
+                    }) {
+                        Text(if (isImporting) "Batalkan" else "Tutup", color = TextSecondary)
+                    }
+                }
+            )
         }
 
         // ── Dialog Pilih Playlist untuk Export ────────────────────────────

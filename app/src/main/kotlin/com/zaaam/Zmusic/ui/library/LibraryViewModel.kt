@@ -7,12 +7,15 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zaaam.Zmusic.data.MusicRepository
+import com.zaaam.Zmusic.data.SpotifyImportRepository
 import com.zaaam.Zmusic.model.Song
 import com.zaaam.Zmusic.model.entity.PlaylistEntity
 import com.zaaam.Zmusic.model.entity.toSong
 import com.zaaam.Zmusic.util.AudioDownloadManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -28,10 +31,17 @@ import org.json.JSONObject
 import java.io.File
 import javax.inject.Inject
 
+sealed class SpotifyImportUiState {
+    object Idle : SpotifyImportUiState()
+    data class Importing(val done: Int = 0, val total: Int = 0, val playlistName: String = "") : SpotifyImportUiState()
+    data class Error(val message: String) : SpotifyImportUiState()
+}
+
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
     private val repository: MusicRepository,
-    private val downloadManager: AudioDownloadManager
+    private val downloadManager: AudioDownloadManager,
+    private val spotifyImportRepository: SpotifyImportRepository
 ) : ViewModel() {
 
     val playlists: StateFlow<List<PlaylistEntity>> = repository.getAllPlaylists()
@@ -49,6 +59,11 @@ class LibraryViewModel @Inject constructor(
 
     private val _toastMessage = MutableSharedFlow<String>()
     val toastMessage: SharedFlow<String> = _toastMessage
+
+    private val _spotifyImportState = MutableStateFlow<SpotifyImportUiState>(SpotifyImportUiState.Idle)
+    val spotifyImportState: StateFlow<SpotifyImportUiState> = _spotifyImportState.asStateFlow()
+
+    private var spotifyImportJob: Job? = null
 
     // ── Playlist CRUD ──────────────────────────────────────────────────────
     fun createPlaylist(name: String) {
@@ -179,6 +194,52 @@ class LibraryViewModel @Inject constructor(
             } catch (e: Exception) {
                 _toastMessage.emit("Gagal import: ${e.message}")
             }
+        }
+    }
+
+    // ── Import playlist / album / track dari link publik Spotify ───────────
+    fun importFromSpotify(input: String, onSuccess: () -> Unit = {}) {
+        val trimmed = input.trim()
+        if (trimmed.isEmpty()) {
+            _spotifyImportState.value = SpotifyImportUiState.Error("Tempel link atau URI Spotify dulu.")
+            return
+        }
+        spotifyImportJob?.cancel()
+        spotifyImportJob = viewModelScope.launch {
+            _spotifyImportState.value = SpotifyImportUiState.Importing()
+            try {
+                val result = spotifyImportRepository.importToPlaylist(trimmed) { done, total, name ->
+                    _spotifyImportState.value = SpotifyImportUiState.Importing(
+                        done = done,
+                        total = total,
+                        playlistName = name
+                    )
+                }
+                _spotifyImportState.value = SpotifyImportUiState.Idle
+                _toastMessage.emit(
+                    "Import Spotify berhasil: \"${result.playlistName}\" (${result.matchedCount}/${result.totalCount} lagu)"
+                )
+                onSuccess()
+            } catch (e: CancellationException) {
+                _spotifyImportState.value = SpotifyImportUiState.Idle
+                throw e
+            } catch (e: Exception) {
+                _spotifyImportState.value = SpotifyImportUiState.Error(
+                    e.message ?: "Gagal mengimpor dari Spotify"
+                )
+            }
+        }
+    }
+
+    fun cancelSpotifyImport() {
+        spotifyImportJob?.cancel()
+        spotifyImportJob = null
+        _spotifyImportState.value = SpotifyImportUiState.Idle
+    }
+
+    fun resetSpotifyImportState() {
+        if (_spotifyImportState.value !is SpotifyImportUiState.Importing) {
+            _spotifyImportState.value = SpotifyImportUiState.Idle
         }
     }
 }

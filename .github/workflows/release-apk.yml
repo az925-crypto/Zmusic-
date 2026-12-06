@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag rilis (misal v2.2.9)'
+        description: 'Tag rilis (misal v2.3.0)'
         required: true
-        default: 'v2.2.9'
+        default: 'v2.3.0'
   push:
     tags: ['v*']
 
