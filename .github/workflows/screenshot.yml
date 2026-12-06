@@ -48,22 +48,26 @@ jobs:
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell pm grant com.zaaam.Zmusic android.permission.POST_NOTIFICATIONS || true
             adb shell am start -n com.zaaam.Zmusic/.ui.MainActivity
-            sleep 8
+            sleep 20
             adb exec-out screencap -p > screenshots/01_home.png
-            # Tap tab Search (posisi ~30% lebar, ~93% tinggi)
-            adb shell input tap 324 2220
+            # Scroll sedikit ke bawah di Home agar terlihat efek blur GlassTabBar di atas konten
+            adb shell input swipe 540 1600 540 800 300
+            sleep 2
+            adb exec-out screencap -p > screenshots/01b_home_scrolled.png
+            # Tap tab Search (posisi ~30% lebar, ~91% tinggi)
+            adb shell input tap 324 2180
             sleep 3
             adb exec-out screencap -p > screenshots/02_search.png
             # Tap tab Library (~50% lebar)
-            adb shell input tap 540 2220
+            adb shell input tap 540 2180
             sleep 3
             adb exec-out screencap -p > screenshots/03_library.png
             # Tap tab Stats (~70% lebar)
-            adb shell input tap 756 2220
+            adb shell input tap 756 2180
             sleep 3
             adb exec-out screencap -p > screenshots/04_stats.png
             # Tap tab Mood (~88% lebar)
-            adb shell input tap 950 2220
+            adb shell input tap 950 2180
             sleep 3
             adb exec-out screencap -p > screenshots/05_mood.png
             # Cek apakah ada crash fatal di logcat

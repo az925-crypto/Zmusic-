@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -106,43 +107,75 @@ fun StatsScreen(
 
     // ── Empty state: belum ada satu pun play yang terecord ─────────────────
     if (totalPlays == 0) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            TopAppBar(title = { Text("Statistik") })
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                StateDisplay(
-                    icon    = Icons.Default.MusicNote,
-                    title   = "Belum ada statistik",
-                    message = "Putar beberapa lagu dulu — statistik mendengarkanmu bakal muncul di sini."
-                )
+        AmbientBackground(
+            sourceColor = GlassAmbientNeutral,
+            topCoverage = 0.5f,
+            hazeState = hazeState
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Statistik",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = GlassInk,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = 100.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    StateDisplay(
+                        icon    = Icons.Default.MusicNote,
+                        title   = "Belum ada statistik",
+                        message = "Putar beberapa lagu dulu — statistik mendengarkanmu bakal muncul di sini."
+                    )
+                }
             }
         }
         return
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text("Statistik") },
-            actions = {
+    AmbientBackground(
+        sourceColor = ambientSource,
+        topCoverage = 0.5f,
+        hazeState = hazeState
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Statistik",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = GlassInk,
+                    modifier = Modifier.weight(1f)
+                )
                 androidx.compose.material3.TextButton(onClick = onOpenWrapped) {
                     Text("Wrapped", color = GlassInk)
                 }
             }
-        )
 
-        AmbientBackground(
-            sourceColor = ambientSource,
-            topCoverage = 0.5f,
-            hazeState = hazeState
-        ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp)
-        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 128.dp)
+            ) {
             // ── Summary Cards — angka skala stat 42sp ────────────────────────
             Row {
                 GlassPanel(

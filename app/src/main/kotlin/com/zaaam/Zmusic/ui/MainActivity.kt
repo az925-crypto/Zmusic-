@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
+import androidx.activity.SystemBarStyle
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
@@ -195,7 +196,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
@@ -241,55 +245,17 @@ fun ZmusicApp() {
         }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            if (!hideBottomBar) {
-                Column(
-                    modifier = Modifier.navigationBarsPadding()
-                ) {
-                    // GlassMiniPlayerBar — persist semua layar kecuali Now Playing
-                    if (song != null) {
-                        GlassMiniPlayerBar(
-                            currentSong       = song,
-                            isPlaying         = isPlaying,
-                            progress          = progress,
-                            onPlayPauseClick  = { playerViewModel.togglePlayPause() },
-                            onNextClick       = { playerViewModel.skipNext() },
-                            onPreviousClick   = { playerViewModel.skipPrevious() },
-                            onBarClick        = navigateToPlayer,
-                            hazeState         = hazeState
-                        )
-                    }
-
-                    // ── GlassTabBar Liquid Glass (SATU resep, persist semua tab) ──
-                    GlassTabBar(
-                        currentRoute = currentDestination?.route,
-                        hazeState = hazeState,
-                        accent = tabAccent,
-                        onItemClick = { route ->
-                            val screen = bottomNavItems.firstOrNull { it.screen.route == route }?.screen
-                                ?: Screen.Home
-                            navController.navigate(screen.route) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
-                                }
-                                launchSingleTop = true
-                                restoreState    = true
-                            }
-                        }
-                    )
-                }
-            }
-        }
-    ) { paddingValues ->
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         NavHost(
             navController    = navController,
             startDestination = Screen.Home.route,
             modifier         = Modifier
                 .fillMaxSize()
-                .haze(hazeState)
-                .padding(paddingValues),
+                .haze(hazeState),
             // Transisi antar layar — bikin pindah tab/halaman terasa mulus,
             // bukan ganti seketika (snap). Fade + zoom halus, senada dgn animasi navbar.
             enterTransition    = { fadeIn(tween(280)) + scaleIn(initialScale = 0.96f, animationSpec = tween(280)) },
@@ -537,6 +503,46 @@ fun ZmusicApp() {
                 SettingsScreen(
                     viewModel      = settingsViewModel,
                     onNavigateBack = { navController.popBackStack() }
+                )
+            }
+        }
+
+        // Floating Liquid Glass overlay — di atas NavHost agar Haze benar-benar
+        // mem-blur konten yang mengalir di belakang GlassMiniPlayerBar & GlassTabBar.
+        if (!hideBottomBar) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+            ) {
+                if (song != null) {
+                    GlassMiniPlayerBar(
+                        currentSong       = song,
+                        isPlaying         = isPlaying,
+                        progress          = progress,
+                        onPlayPauseClick  = { playerViewModel.togglePlayPause() },
+                        onNextClick       = { playerViewModel.skipNext() },
+                        onPreviousClick   = { playerViewModel.skipPrevious() },
+                        onBarClick        = navigateToPlayer,
+                        hazeState         = hazeState
+                    )
+                }
+
+                GlassTabBar(
+                    currentRoute = currentDestination?.route,
+                    hazeState = hazeState,
+                    accent = tabAccent,
+                    onItemClick = { route ->
+                        val screen = bottomNavItems.firstOrNull { it.screen.route == route }?.screen
+                            ?: Screen.Home
+                        navController.navigate(screen.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState    = true
+                        }
+                    }
                 )
             }
         }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -96,9 +97,11 @@ fun SearchScreen(
 
         // ── Header (transparent di atas ambient, tanpa gradient ungu) ──────
         Column(
-            modifier = Modifier.padding(
-                start = GlassMarginH, end = GlassMarginH, top = 20.dp, bottom = 4.dp
-            )
+            modifier = Modifier
+                .statusBarsPadding()
+                .padding(
+                    start = GlassMarginH, end = GlassMarginH, top = 16.dp, bottom = 4.dp
+                )
         ) {
             Text(
                 text          = "Cari",
@@ -213,7 +216,7 @@ fun SearchScreen(
                         color         = TextSecondary,
                         modifier      = Modifier.padding(start = 20.dp, bottom = 6.dp)
                     )
-                    LazyColumn {
+                    LazyColumn(contentPadding = PaddingValues(bottom = 128.dp)) {
                         items(s.results, key = { it.id }) { song ->
                             ListRow(
                                 title = song.title,

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -148,7 +149,7 @@ internal fun HomeContentLayout(
     LazyColumn(
         state          = listState,
         modifier       = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 24.dp)
+        contentPadding = PaddingValues(bottom = 128.dp)
     ) {
         // ══════════════════════════════════════════════════════════════════
         // ── 1. HERO SECTION ────────────────────────────────────────────
@@ -157,6 +158,7 @@ internal fun HomeContentLayout(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .statusBarsPadding()
                     .padding(top = 8.dp)
             ) {
                 // ── Top bar (ikon outline konsisten) ─────────────────────────

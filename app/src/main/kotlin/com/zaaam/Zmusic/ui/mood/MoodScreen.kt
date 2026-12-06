@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -54,7 +55,12 @@ import androidx.compose.material.icons.filled.Waves
 import com.zaaam.Zmusic.model.Mood
 import com.zaaam.Zmusic.model.Song
 import com.zaaam.Zmusic.ui.components.SongItem
+import com.zaaam.Zmusic.ui.glass.AmbientBackground
+import com.zaaam.Zmusic.ui.glass.GlassAmbientNeutral
+import com.zaaam.Zmusic.ui.glass.GlassInk
+import com.zaaam.Zmusic.ui.glass.GlassInkDim
 import com.zaaam.Zmusic.ui.theme.MoodGradientColors
+import dev.chrisbanes.haze.HazeState
 
 // Warna mood terpusat di ui/theme/MoodColors.kt (dipakai juga oleh StatsScreen)
 private val moodColors = MoodGradientColors
@@ -80,36 +86,49 @@ fun MoodScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val selectedMood by viewModel.selectedMood.collectAsState()
+    val hazeState = androidx.compose.runtime.remember { HazeState() }
+    val ambientSource = selectedMood?.let { moodColors[it]?.firstOrNull() } ?: GlassAmbientNeutral
 
-    Scaffold(
-        topBar = { TopAppBar(title = { Text("Pilih Mood") }) }
-    ) { paddingValues ->
+    AmbientBackground(
+        sourceColor = ambientSource,
+        topCoverage = 0.45f,
+        hazeState = hazeState
+    ) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
-            contentPadding = PaddingValues(bottom = 16.dp)
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 128.dp)
         ) {
-            // Mood Grid
+            // Transparent Header menyatu dengan AmbientBackground
             item {
-                Text(
-                    text = "Hari ini kamu mau dengerin yang gimana?",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp)
+                ) {
+                    Text(
+                        text = "Pilih Mood",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = GlassInk
+                    )
+                    Text(
+                        text = "Hari ini kamu mau dengerin yang gimana?",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = GlassInkDim,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
+                    )
+                }
 
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(220.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp),
+                        .height(160.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // FIX #10: Ganti Mood.values() yang deprecated dengan Mood.entries
-                    // (Kotlin 1.9+ / akan error di Kotlin 2.x)
                     items(Mood.entries) { mood ->
                         MoodCard(
                             mood = mood,
@@ -218,6 +237,8 @@ private fun MoodCard(
     onClick: () -> Unit
 ) {
     val colors = moodColors[mood] ?: listOf(Color.Gray, Color.DarkGray)
+    // Kartu Happy berwarna kuning cerah → pakai teks/ikon gelap agar kontras tajam
+    val contentTint = if (mood == Mood.HAPPY) Color(0xFF1E1600) else Color.White.copy(alpha = 0.94f)
 
     Card(
         modifier = Modifier
@@ -240,14 +261,14 @@ private fun MoodCard(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(
                     moodIcon(mood.iconKey), null,
-                    tint = Color.White.copy(alpha = 0.9f),
+                    tint = contentTint,
                     modifier = Modifier.size(22.dp)
                 )
                 Text(
                     text = mood.label,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White.copy(alpha = 0.9f)
+                    color = contentTint
                 )
             }
         }
