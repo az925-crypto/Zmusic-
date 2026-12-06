@@ -66,7 +66,9 @@ Fokus pada PR yang menyangkut SABR/poToken/stream. Nomor PR lebih reliable darip
 | **v0.26.2** | Fallback playlist uploader; fix related videos duration/livestream; fix SoundCloud comments crash |
 | **v0.26.3** | **Workaround SABR enforcement dengan player client lain** (#1508); pakai formats **xTags** untuk tipe track audio (#1504); fix ekstraksi item playlist (#1503); fix Bandcamp search (#1493) |
 | **v0.26.4** | Fix YouTube playlist continuations (#1518); status edit komentar; bump deps OkHttp & protobuf |
-| **v0.26.5** (15 Agu 2026, **terbaru**) | Hotfix live streams media.ccc.de (#1533) |
+| **v0.26.5** (15 Agu 2026) | Hotfix live streams media.ccc.de (#1533) |
+| **v0.27.0** (7 Nov 2026) | **BREAKING:** Java 17 (`source/targetCompatibility = 17`), hapus `getAndroid/Ios/WebEmbedClientPoToken` (sisa `getWebClientPoToken`), hapus broken clients (#1529), update n-sig parsing (#1545, #1556), deteksi stream auto-dub (#1507), Firefox ESR 153 UA (#1552), validasi HTTP status code (#1322) |
+| **v0.27.1** (10 Nov 2026, **terbaru**) | Fix SoundCloud `aac_96k` (#1569), Bandcamp non-English search & client verification (#1570, #1572), bump jsoup & protobuf |
 
 ### Apa arti v0.26.3 - v0.26.5 (paling penting)
 Dari pengumuman NewPipe app yang ship v0.26.3:

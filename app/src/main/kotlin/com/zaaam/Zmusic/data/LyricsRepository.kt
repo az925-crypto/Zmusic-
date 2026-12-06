@@ -2,6 +2,7 @@ package com.zaaam.Zmusic.data
 
 import android.net.Uri
 import android.util.Log
+import com.zaaam.Zmusic.BuildConfig
 import com.zaaam.Zmusic.model.LyricLine
 import com.zaaam.Zmusic.model.Lyrics
 import kotlinx.coroutines.CancellationException
@@ -9,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -24,15 +26,19 @@ class LyricsRepository @Inject constructor(
     companion object {
         private const val TAG = "ZmusicLyrics"
 
-        // FIX #LYRICS-2: Ganti dari lrclib.net langsung ke endpoint compat-nya
-        // lrcmux.dev (dikonfirmasi dari lrcmux.dev/docs — endpoint ini sengaja
-        // dibuat identik protokolnya sama LRCLIB asli: query param & shape JSON
-        // response sama persis, jadi parsing di bawah TIDAK perlu diubah).
-        // Alasan pindah: lrclib.net kena masalah reachability yang konsisten
-        // dari jaringan Indonesia (banyak device/network beda semua gagal),
-        // sementara lrcmux juga fanout ke provider lain (LRCLIB, NetEase,
-        // Megalobiz dll) jadi coverage-nya lebih luas dari LRCLIB doang.
-        private const val LYRICS_BASE_URL = "https://api.lrcmux.dev/compat/lrclib/api/get"
+        // Dual-provider lyrics: coba lrclib.net dulu (cepat ~0.5s),
+        // kalau gagal/terblokir ISP Indonesia otomatis fallback ke lrcmux.dev
+        // (yang juga fanout ke LRCLIB, NetEase, Megalobiz).
+        private val LYRICS_GET_ENDPOINTS = listOf(
+            "https://lrclib.net/api/get",
+            "https://api.lrcmux.dev/compat/lrclib/api/get"
+        )
+        private val LYRICS_SEARCH_ENDPOINTS = listOf(
+            "https://lrclib.net/api/search",
+            "https://api.lrcmux.dev/compat/lrclib/api/search"
+        )
+        private val CLIENT_HEADER =
+            "Zmusic Android/${BuildConfig.VERSION_NAME} (https://github.com/az925-crypto/Zmusic-)"
     }
 
     private val client = baseClient.newBuilder()
@@ -67,52 +73,91 @@ class LyricsRepository @Inject constructor(
         val cleanedTitle = cleanForSearch(title).ifBlank { title }
         val cleanedArtist = cleanForSearch(artist).ifBlank { artist }
 
-        // Coba versi yang sudah dibersihkan dulu. Kalau gagal DAN memang ada
-        // perubahan dari teks asli, coba lagi pakai judul/artist mentah
-        // sebagai fallback (jaga-jaga cleaning-nya kebablasan motong sesuatu
-        // yang justru dibutuhkan LRCLIB).
-        fetchLyrics(cleanedTitle, cleanedArtist)
-            ?: if (cleanedTitle != title || cleanedArtist != artist) {
-                fetchLyrics(title, artist)
-            } else null
+        // 1) Exact match pada judul/artis yang sudah dibersihkan
+        fetchLyricsExact(cleanedTitle, cleanedArtist)
+            // 2) Exact match pada judul/artis mentah bila cleaning mengubah teks
+            ?: (if (cleanedTitle != title || cleanedArtist != artist) {
+                fetchLyricsExact(title, artist)
+            } else null)
+            // 3) Fuzzy search fallback (berguna untuk judul YouTube berformat "Artis - Judul")
+            ?: fetchLyricsSearch("$cleanedArtist $cleanedTitle")
     }
 
-    private suspend fun fetchLyrics(title: String, artist: String): Lyrics? = withContext(Dispatchers.IO) {
-        try {
-            val url = "$LYRICS_BASE_URL?" +
-                    "artist_name=${Uri.encode(artist)}&track_name=${Uri.encode(title)}"
+    private fun parseLyricsJson(json: JSONObject): Lyrics? {
+        val plain = if (json.has("plainLyrics") && !json.isNull("plainLyrics"))
+            json.getString("plainLyrics") else ""
 
-            val request = Request.Builder()
-                .url(url)
-                .header("Lrclib-Client", "Zmusic Android v1.0")
-                .build()
+        val syncedRaw = if (json.has("syncedLyrics") && !json.isNull("syncedLyrics"))
+            json.getString("syncedLyrics") else ""
 
-            // FIX #8: Wrap response dalam .use {} agar body selalu di-close
-            val response = client.newCall(request).execute()
-            response.use { resp ->
-                if (!resp.isSuccessful) return@withContext null
+        if (plain.isBlank() && syncedRaw.isBlank()) return null
 
-                val body = resp.body?.string() ?: return@withContext null
-                val json = JSONObject(body)
+        val synced = parseLrc(syncedRaw)
+        return Lyrics(plain = plain, synced = synced)
+    }
 
-                val plain = if (json.has("plainLyrics") && !json.isNull("plainLyrics"))
-                    json.getString("plainLyrics") else ""
+    private suspend fun fetchLyricsExact(title: String, artist: String): Lyrics? = withContext(Dispatchers.IO) {
+        for (baseUrl in LYRICS_GET_ENDPOINTS) {
+            try {
+                val url = "$baseUrl?" +
+                        "artist_name=${Uri.encode(artist)}&track_name=${Uri.encode(title)}"
 
-                val syncedRaw = if (json.has("syncedLyrics") && !json.isNull("syncedLyrics"))
-                    json.getString("syncedLyrics") else ""
+                val request = Request.Builder()
+                    .url(url)
+                    .header("Lrclib-Client", CLIENT_HEADER)
+                    .header("User-Agent", CLIENT_HEADER)
+                    .build()
 
-                if (plain.isBlank() && syncedRaw.isBlank()) return@withContext null
-
-                val synced = parseLrc(syncedRaw)
-
-                Lyrics(plain = plain, synced = synced)
+                val response = client.newCall(request).execute()
+                val parsed = response.use { resp ->
+                    if (!resp.isSuccessful) return@use null
+                    val body = resp.body?.string() ?: return@use null
+                    parseLyricsJson(JSONObject(body))
+                }
+                if (parsed != null) return@withContext parsed
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "fetchLyricsExact gagal ($baseUrl) untuk \"$title\" - \"$artist\"", e)
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "getLyrics gagal untuk \"$title\" - \"$artist\"", e)
-            null
         }
+        null
+    }
+
+    private suspend fun fetchLyricsSearch(query: String): Lyrics? = withContext(Dispatchers.IO) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return@withContext null
+
+        for (baseUrl in LYRICS_SEARCH_ENDPOINTS) {
+            try {
+                val url = "$baseUrl?q=${Uri.encode(trimmed)}"
+                val request = Request.Builder()
+                    .url(url)
+                    .header("Lrclib-Client", CLIENT_HEADER)
+                    .header("User-Agent", CLIENT_HEADER)
+                    .build()
+
+                val response = client.newCall(request).execute()
+                val best = response.use { resp ->
+                    if (!resp.isSuccessful) return@use null
+                    val body = resp.body?.string() ?: return@use null
+                    val arr = JSONArray(body)
+                    var fallbackPlain: Lyrics? = null
+                    for (i in 0 until arr.length()) {
+                        val candidate = parseLyricsJson(arr.getJSONObject(i)) ?: continue
+                        if (candidate.hasSynced) return@use candidate
+                        if (fallbackPlain == null) fallbackPlain = candidate
+                    }
+                    fallbackPlain
+                }
+                if (best != null) return@withContext best
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "fetchLyricsSearch gagal ($baseUrl) untuk \"$trimmed\"", e)
+            }
+        }
+        null
     }
 
     // ── LRC Parser ─────────────────────────────────────────────────────────
@@ -239,8 +284,49 @@ class LyricsRepository @Inject constructor(
         }
     }
 
-    // FIX: Lingva API pakai GET /api/v1/{source}/{target}/{encodedQuery}
+    // Fallback terjemahan: coba Google GTX endpoint dulu (cepat di jaringan mobile),
+    // lalu fallback ke Lingva GET API bila perlu.
     private fun fallbackTranslate(text: String, targetLang: String): String? {
+        return translateViaGtx(text, targetLang) ?: translateViaLingva(text, targetLang)
+    }
+
+    private fun translateViaGtx(text: String, targetLang: String): String? {
+        return try {
+            val chunks = if (text.length <= 600) listOf(text) else splitIntoChunks(text, 600)
+            var anyTranslated = false
+            val results = chunks.map { chunk ->
+                val url = "https://translate.googleapis.com/translate_a/single?" +
+                        "client=gtx&sl=auto&tl=${Uri.encode(targetLang)}&dt=t&q=${Uri.encode(chunk)}"
+                val request = Request.Builder().url(url).get().build()
+                val response = client.newCall(request).execute()
+                val translated = response.use { resp ->
+                    if (!resp.isSuccessful) return@use null
+                    val body = resp.body?.string() ?: return@use null
+                    val root = JSONArray(body)
+                    val sentences = root.optJSONArray(0) ?: return@use null
+                    val sb = StringBuilder()
+                    for (i in 0 until sentences.length()) {
+                        val part = sentences.optJSONArray(i)?.optString(0)
+                        if (!part.isNullOrEmpty()) sb.append(part)
+                    }
+                    sb.toString().takeIf { it.isNotBlank() && it != chunk }
+                }
+                if (translated != null) {
+                    anyTranslated = true
+                    translated
+                } else {
+                    chunk
+                }
+            }
+            if (!anyTranslated) null else results.joinToString("\n")
+        } catch (e: Exception) {
+            Log.w(TAG, "translateViaGtx gagal — coba Lingva", e)
+            null
+        }
+    }
+
+    // Lingva API pakai GET /api/v1/{source}/{target}/{encodedQuery}
+    private fun translateViaLingva(text: String, targetLang: String): String? {
         return try {
             val chunks = if (text.length <= 600) listOf(text) else splitIntoChunks(text, 600)
             var anyTranslated = false

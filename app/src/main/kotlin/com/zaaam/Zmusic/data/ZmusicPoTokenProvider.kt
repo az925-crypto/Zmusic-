@@ -139,27 +139,11 @@ class ZmusicPoTokenProvider @Inject constructor(
         }
     }
 
-    // ── PoTokenProvider Interface ───────────────────────────────────────────
-
-    // Web client = client utama untuk audio streaming → yang paling penting diisi
+    // ── PoTokenProvider Interface (NewPipeExtractor v0.27.0+) ───────────────
+    // Sejak v0.27.0 (#1529), getAndroidClientPoToken, getIosClientPoToken, dan
+    // getWebEmbedClientPoToken dihapus dari interface — hanya WEB client yang tersisa.
     override fun getWebClientPoToken(videoId: String): PoTokenResult? {
         Log.d(TAG, "▶️ getWebClientPoToken DIPANGGIL untuk $videoId")
         return getToken(videoId)
-    }
-
-    // Sisanya null — tidak dibutuhkan untuk audio streaming biasa
-    override fun getWebEmbedClientPoToken(videoId: String): PoTokenResult? {
-        Log.d(TAG, "▶️ getWebEmbedClientPoToken DIPANGGIL untuk $videoId — return null")
-        return null
-    }
-
-    override fun getAndroidClientPoToken(videoId: String): PoTokenResult? {
-        Log.d(TAG, "▶️ getAndroidClientPoToken DIPANGGIL untuk $videoId — return null")
-        return null
-    }
-
-    override fun getIosClientPoToken(videoId: String): PoTokenResult? {
-        Log.d(TAG, "▶️ getIosClientPoToken DIPANGGIL untuk $videoId — return null")
-        return null
     }
 }
