@@ -185,7 +185,7 @@ fun SearchScreen(
                         )
                     }
                     // ── Grid "Jelajahi" (gaya mockup) — tap = cari kategori ─
-                    JelajahiGrid(onCategoryClick = { keyword -> viewModel.search(keyword) })
+                    JelajahiGrid(onCategoryClick = { keyword -> viewModel.searchFromHistory(keyword) })
                 }
             }
 
@@ -219,7 +219,8 @@ fun SearchScreen(
                                 title = song.title,
                                 subtitle = song.artist,
                                 artUrl = song.thumbnailUrl,
-                                onClick = { onSongClick(song, s.results) }
+                                onClick = { onSongClick(song, s.results) },
+                                onLongClick = { onSongLongClick(song) }
                             )
                         }
                     }

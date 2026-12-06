@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.audiofx.AudioEffect
 import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
@@ -13,7 +14,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
-import com.google.common.util.concurrent.MoreExecutors
 import com.zaaam.Zmusic.data.LyricsRepository
 import com.zaaam.Zmusic.data.MusicRepository
 import com.zaaam.Zmusic.model.Lyrics
@@ -27,11 +27,13 @@ import com.zaaam.Zmusic.util.QueueManager
 import com.zaaam.Zmusic.util.SleepTimerManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -96,6 +98,9 @@ class PlayerViewModel @Inject constructor(
 
     private var cachedRecentPattern: List<MoodStatResult> = emptyList()
     private var loadingTimeoutJob: Job? = null
+    private var playJob: Job? = null
+    private var lyricsJob: Job? = null
+    private var translationJob: Job? = null
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -192,20 +197,29 @@ class PlayerViewModel @Inject constructor(
                         }
                         return@addListener
                     }
-                    controller = future.get()
-                    controller?.addListener(playerListener)
+                    val ctrl = future.get()
+                    controller = ctrl
+                    ctrl.addListener(playerListener)
                     listenerAttached = true
+                    // Sinkronkan state awal agar UI langsung sesuai jika service sudah memutar
+                    _isPlaying.value = ctrl.isPlaying
+                    val dur = ctrl.duration
+                    val pos = ctrl.currentPosition.coerceAtLeast(0L)
+                    if (dur > 0 && dur != C.TIME_UNSET) {
+                        _progress.value = (pos.toFloat() / dur).coerceIn(0f, 1f)
+                        _currentPosition.value = pos
+                    }
                 } catch (e: Exception) {
                     Log.w(TAG, "attach MediaController gagal — kontrol player UI tidak aktif", e)
                 }
-            }, MoreExecutors.directExecutor())
+            }, ContextCompat.getMainExecutor(context))
         } catch (e: Exception) {
             Log.w(TAG, "connectToService gagal — MediaController tidak terhubung", e)
         }
     }
 
     // FIX BUG #6: Flag deteksi ViewModel sudah di-clear.
-    // Di-set di onCleared() sebelum operasi cleanup lainnya.
+    @Volatile
     private var isViewModelCleared = false
 
     private fun startProgressUpdate() {
@@ -226,10 +240,14 @@ class PlayerViewModel @Inject constructor(
 
     private fun observeCurrentSong() {
         viewModelScope.launch {
-            queueManager.currentIndex.collect {
-                val song = queueManager.current() ?: return@collect
-                if (song.id != lastSongId) {
+            combine(queueManager.queue, queueManager.currentIndex) { q, idx ->
+                q.getOrNull(idx)
+            }.collect { song ->
+                if (song != null && song.id != lastSongId) {
                     lastSongId = song.id
+                    lyricsJob?.cancel()
+                    translationJob?.cancel()
+                    _isTranslating.value = false
                     _lyricsState.value = LyricsState.Idle
                     _showTranslation.value = false
                 }
@@ -246,11 +264,15 @@ class PlayerViewModel @Inject constructor(
     ) {
         _errorMessage.value = null
         _isLoading.value = true
+        lyricsJob?.cancel()
+        translationJob?.cancel()
+        _isTranslating.value = false
         _lyricsState.value = LyricsState.Idle
         _showTranslation.value = false
         startLoadingWatchdog()
 
-        viewModelScope.launch {
+        playJob?.cancel()
+        playJob = viewModelScope.launch {
             cachedRecentPattern = musicRepository.getRecentMoodPattern(20)
 
             val finalQueue = if (autoShuffle && queue.size > 1) {
@@ -294,11 +316,15 @@ class PlayerViewModel @Inject constructor(
         val startIndex = songs.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
         _errorMessage.value  = null
         _isLoading.value     = true
+        lyricsJob?.cancel()
+        translationJob?.cancel()
+        _isTranslating.value = false
         _lyricsState.value   = LyricsState.Idle
         _showTranslation.value = false
         startLoadingWatchdog()
 
-        viewModelScope.launch {
+        playJob?.cancel()
+        playJob = viewModelScope.launch {
             cachedRecentPattern = musicRepository.getRecentMoodPattern(20)
             queueManager.setQueue(
                 songs         = songs,          // semua lagu, tanpa mood filter
@@ -359,7 +385,11 @@ class PlayerViewModel @Inject constructor(
         val ctrl = controller ?: return
         val duration = ctrl.duration
         if (duration > 0 && duration != C.TIME_UNSET) {
-            ctrl.seekTo((fraction * duration).toLong())
+            val clamped = fraction.coerceIn(0f, 1f)
+            val targetPos = (clamped * duration).toLong()
+            ctrl.seekTo(targetPos)
+            _progress.value = clamped
+            _currentPosition.value = targetPos
         }
     }
 
@@ -367,12 +397,21 @@ class PlayerViewModel @Inject constructor(
         val ctrl = controller ?: return
         val duration = ctrl.duration
         if (duration <= 0 || duration == C.TIME_UNSET) return
-        ctrl.seekTo((ctrl.currentPosition + 10_000).coerceAtMost(duration))
+        val targetPos = (ctrl.currentPosition + 10_000).coerceAtMost(duration)
+        ctrl.seekTo(targetPos)
+        _currentPosition.value = targetPos
+        _progress.value = (targetPos.toFloat() / duration).coerceIn(0f, 1f)
     }
 
     fun seekBackward10() {
         val ctrl = controller ?: return
-        ctrl.seekTo((ctrl.currentPosition - 10_000).coerceAtLeast(0))
+        val duration = ctrl.duration
+        val targetPos = (ctrl.currentPosition - 10_000).coerceAtLeast(0L)
+        ctrl.seekTo(targetPos)
+        _currentPosition.value = targetPos
+        if (duration > 0 && duration != C.TIME_UNSET) {
+            _progress.value = (targetPos.toFloat() / duration).coerceIn(0f, 1f)
+        }
     }
 
     fun skipNext() {
@@ -386,6 +425,8 @@ class PlayerViewModel @Inject constructor(
         val ctrl = controller
         if (ctrl != null && ctrl.currentPosition > 3000) {
             ctrl.seekTo(0)
+            _currentPosition.value = 0L
+            _progress.value = 0f
         } else {
             val prev = queueManager.previous() ?: return
             _isLoading.value = true
@@ -440,11 +481,22 @@ class PlayerViewModel @Inject constructor(
 
     fun loadLyrics(song: Song) {
         if (_lyricsState.value is LyricsState.Success || _lyricsState.value is LyricsState.Loading) return
-        viewModelScope.launch {
+        lyricsJob?.cancel()
+        lyricsJob = viewModelScope.launch {
             _lyricsState.value = LyricsState.Loading
-            val lyrics = lyricsRepository.getLyrics(song.title, song.artist)
-            _lyricsState.value = if (lyrics != null) LyricsState.Success(lyrics)
-                                  else LyricsState.NotFound
+            try {
+                val lyrics = lyricsRepository.getLyrics(song.title, song.artist)
+                if (queueManager.current()?.id != song.id) return@launch
+                _lyricsState.value = if (lyrics != null) LyricsState.Success(lyrics)
+                                      else LyricsState.NotFound
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "loadLyrics gagal untuk ${song.id}", e)
+                if (queueManager.current()?.id == song.id) {
+                    _lyricsState.value = LyricsState.Error("Gagal memuat lirik")
+                }
+            }
         }
     }
 
@@ -454,17 +506,31 @@ class PlayerViewModel @Inject constructor(
             _showTranslation.value = !_showTranslation.value
             return
         }
-        viewModelScope.launch {
+        if (_isTranslating.value) return
+        translationJob?.cancel()
+        translationJob = viewModelScope.launch {
             _isTranslating.value = true
-            val textToTranslate = if (state.lyrics.hasSynced)
-                state.lyrics.synced.joinToString("\n") { it.text }
-            else
-                state.lyrics.plain
+            try {
+                val textToTranslate = if (state.lyrics.hasSynced)
+                    state.lyrics.synced.joinToString("\n") { it.text }
+                else
+                    state.lyrics.plain
 
-            val translated = lyricsRepository.translateLyrics(textToTranslate)
-            _isTranslating.value = false
-            _lyricsState.value = state.copy(translated = translated ?: "Terjemahan tidak tersedia")
-            _showTranslation.value = true
+                val translated = lyricsRepository.translateLyrics(textToTranslate)
+                if (queueManager.current()?.id != song.id) return@launch
+                _lyricsState.value = state.copy(translated = translated ?: "Terjemahan tidak tersedia")
+                _showTranslation.value = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "toggleTranslation gagal untuk ${song.id}", e)
+                if (queueManager.current()?.id == song.id) {
+                    _lyricsState.value = state.copy(translated = "Terjemahan tidak tersedia")
+                    _showTranslation.value = true
+                }
+            } finally {
+                _isTranslating.value = false
+            }
         }
     }
 

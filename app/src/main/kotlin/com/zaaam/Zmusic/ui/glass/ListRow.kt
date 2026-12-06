@@ -1,6 +1,7 @@
 package com.zaaam.Zmusic.ui.glass
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,6 +30,7 @@ import com.zaaam.Zmusic.ui.components.AlbumArt
  * @param rank nomor urut opsional (trending)
  * @param trailing slot aksi kanan (durasi, ProgressRing, tombol play)
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ListRow(
     title: String,
@@ -37,13 +39,16 @@ fun ListRow(
     modifier: Modifier = Modifier,
     rank: Int? = null,
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null
 ) {
-    val clickableMod = if (onClick != null) {
-        modifier.clickable(
+    val clickableMod = if (onClick != null || onLongClick != null) {
+        modifier.combinedClickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = ripple(),
-            onClick = onClick
+            onClick = { onClick?.invoke() },
+            onLongClick = onLongClick
         )
     } else modifier
     Row(
@@ -60,7 +65,11 @@ fun ListRow(
                 modifier = Modifier.width(GlassS24)
             )
         }
-        AlbumArt(thumbnailUrl = artUrl, size = GlassS16 * 2 + GlassS12, cornerRadius = GlassRadiusMd)
+        if (leading != null) {
+            leading()
+        } else {
+            AlbumArt(thumbnailUrl = artUrl, size = GlassS16 * 2 + GlassS12, cornerRadius = GlassRadiusMd)
+        }
         Spacer(modifier = Modifier.width(GlassS12))
         Column(modifier = Modifier.weight(1f)) {
             Text(

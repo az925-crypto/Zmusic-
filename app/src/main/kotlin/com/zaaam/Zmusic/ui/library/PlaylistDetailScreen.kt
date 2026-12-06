@@ -92,11 +92,9 @@ fun PlaylistDetailScreen(
             .background(ScreenBg)
     ) {
         // ── Hero Header ────────────────────────────────────────────────────
-        // FIX: 190 → 220dp agar subtitle tidak terpotong
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(220.dp)
                 .background(
                     Brush.linearGradient(
                         colorStops = arrayOf(
@@ -122,7 +120,7 @@ fun PlaylistDetailScreen(
 
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
                     .statusBarsPadding()
                     .padding(horizontal = 16.dp)
             ) {
@@ -145,7 +143,7 @@ fun PlaylistDetailScreen(
                     )
                 }
 
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.height(12.dp))
 
                 // ── Cover + meta TENGAH (gaya mockup) ─────────────────────
                 Column(

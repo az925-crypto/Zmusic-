@@ -585,9 +585,23 @@ fun PlayerScreen(
                     // ── Platter Liquid Glass SATU panel: progress + play/pause/skip ──
                     GlassPanel(hazeState = hazeState) {
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    var isDraggingSlider by remember { mutableStateOf(false) }
+                    var dragFraction by remember { mutableStateOf(0f) }
+                    val displayedProgress = if (isDraggingSlider) dragFraction else progress
+                    val displayedPosMs = if (isDraggingSlider && (song?.duration ?: 0L) > 0L) {
+                        (dragFraction * (song?.duration ?: 0L)).toLong()
+                    } else currentPosition
+
                     Slider(
-                        value         = progress,
-                        onValueChange = { viewModel.seekTo(it) },
+                        value         = displayedProgress,
+                        onValueChange = {
+                            isDraggingSlider = true
+                            dragFraction = it
+                        },
+                        onValueChangeFinished = {
+                            viewModel.seekTo(dragFraction)
+                            isDraggingSlider = false
+                        },
                         modifier      = Modifier.fillMaxWidth(),
                         colors = androidx.compose.material3.SliderDefaults.colors(
                             thumbColor      = accent.primary,
@@ -600,7 +614,7 @@ fun PlayerScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text  = currentPosition.toTimeString(),
+                            text  = displayedPosMs.toTimeString(),
                             style = MaterialTheme.typography.labelMedium,
                             color = GlassInkDim
                         )
@@ -714,6 +728,9 @@ fun PlayerScreen(
         }
 
         // ── Fullscreen Lyrics (gaya mockup 02) ─────────────────────────────
+        androidx.activity.compose.BackHandler(enabled = showFullLyrics) {
+            showFullLyrics = false
+        }
         if (showFullLyrics && song != null) {
             FullLyricsOverlay(
                 song            = song,

@@ -2,16 +2,13 @@ package com.zaaam.Zmusic.service
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.content.Context
 import android.content.Intent
-import android.media.AudioFocusRequest
-import android.media.AudioManager
+import android.content.pm.ServiceInfo
 import android.net.Uri
-import android.net.wifi.WifiManager
 import android.os.Build
-import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -25,6 +22,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.zaaam.Zmusic.R
 import com.zaaam.Zmusic.data.MusicRepository
+import com.zaaam.Zmusic.di.ApplicationScope
 import com.zaaam.Zmusic.model.Song
 import com.zaaam.Zmusic.util.AudioSessionHolder
 import com.zaaam.Zmusic.util.QueueManager
@@ -38,12 +36,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
-import com.zaaam.Zmusic.model.entity.PlaylistWithSongs
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.zaaam.Zmusic.model.entity.toSong
 import com.zaaam.Zmusic.widget.ZmusicWidgetProvider
 import java.util.concurrent.ConcurrentHashMap
@@ -58,69 +54,16 @@ class MusicService : MediaSessionService() {
     @Inject lateinit var sleepTimerManager: SleepTimerManager
     @Inject lateinit var audioSessionHolder: AudioSessionHolder
     @Inject lateinit var equalizerManager: com.zaaam.Zmusic.util.EqualizerManager
+    @Inject @ApplicationScope lateinit var appScope: CoroutineScope
 
     private lateinit var player: ExoPlayer
     private lateinit var mediaSession: MediaSession
 
-    // ── Coroutine Scopes ────────────────────────────────────────────────────
+    // ── Coroutine Scope ─────────────────────────────────────────────────────
     private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
-
-    // FIX BUG #3: recordingScope terpisah dari serviceScope.
-    // Coroutine recordPlay() TIDAK ikut ter-cancel saat serviceScope.cancel()
-    // dipanggil di onDestroy() — mencegah data loss play history saat lagu terakhir
-    // di queue selesai dan service langsung di-destroy.
-    private val recordingScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     private var currentPlayJob: Job? = null
     private var errorRetryJob: Job? = null
-
-    // ── FIX BUG #1: WiFi Lock dikelola manual ─────────────────────────────
-    private var wifiLock: WifiManager.WifiLock? = null
-
-    // ── FIX BUG #2: Custom AudioFocusChangeListener ────────────────────────
-    private lateinit var audioManager: AudioManager
-    private var audioFocusRequest: AudioFocusRequest? = null
-    private var wasPlayingBeforeFocusLoss = false
-    private var isAudioFocusHeld = false
-
-    private var isIntendingToPlay = false
-
-    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
-        when (focusChange) {
-            AudioManager.AUDIOFOCUS_GAIN -> {
-                Log.d(TAG, "AudioFocus: GAIN — wasPlayingBefore=$wasPlayingBeforeFocusLoss")
-                isAudioFocusHeld = true
-                player.volume = 1f
-                if (wasPlayingBeforeFocusLoss) {
-                    player.play()
-                    wasPlayingBeforeFocusLoss = false
-                }
-            }
-            AudioManager.AUDIOFOCUS_LOSS -> {
-                Log.d(TAG, "AudioFocus: LOSS permanen — isIntendingToPlay=$isIntendingToPlay")
-                isAudioFocusHeld = false
-                // BUG FIX: Jangan reset wasPlayingBeforeFocusLoss kalau kita sedang
-                // dalam proses load lagu berikutnya (isIntendingToPlay=true).
-                // Tanpa ini: OPPO kadang kirim AUDIOFOCUS_LOSS saat lagu habis →
-                // wasPlayingBeforeFocusLoss=false → lagu berikutnya tidak auto-play.
-                if (!isIntendingToPlay) {
-                    wasPlayingBeforeFocusLoss = false
-                }
-                isIntendingToPlay = false
-                if (player.isPlaying || player.playWhenReady) player.pause()
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                Log.d(TAG, "AudioFocus: LOSS_TRANSIENT — isPlaying=${player.isPlaying}")
-                wasPlayingBeforeFocusLoss = player.isPlaying || player.playWhenReady || isIntendingToPlay
-                isIntendingToPlay = false
-                if (player.isPlaying || player.playWhenReady) player.pause()
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                Log.d(TAG, "AudioFocus: LOSS_TRANSIENT_CAN_DUCK — ducking volume")
-                player.volume = 0.3f
-            }
-        }
-    }
 
     // ── Thread-Safety Flags ─────────────────────────────────────────────────
     private val isHandlingError = AtomicBoolean(false)
@@ -207,22 +150,60 @@ class MusicService : MediaSessionService() {
     // onStartCommand — handle widget actions
     // ════════════════════════════════════════════════════════════════════════
 
+    private fun promoteForegroundForWidgetAction() {
+        val placeholderNotif = NotificationCompat.Builder(this, PLAYBACK_CHANNEL_ID)
+            .setContentTitle("Zmusic")
+            .setContentText("Mempersiapkan pemutaran...")
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setSilent(true)
+            .setOngoing(true)
+            .build()
+        try {
+            ServiceCompat.startForeground(
+                this,
+                FOREGROUND_NOTIF_ID,
+                placeholderNotif,
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                } else {
+                    0
+                }
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "promoteForegroundForWidgetAction gagal", e)
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val result = super.onStartCommand(intent, flags, startId)
 
         when (intent?.action) {
 
             ACTION_PLAY_PLAYLIST -> {
+                promoteForegroundForWidgetAction()
                 val playlistId = intent.getLongExtra(EXTRA_PLAYLIST_ID, -1L)
-                if (playlistId == -1L) return result
+                if (playlistId == -1L) {
+                    if (!player.isPlaying && player.mediaItemCount == 0) {
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    }
+                    return result
+                }
 
                 serviceScope.launch {
                     try {
                         val playlistWithSongs = withContext(Dispatchers.IO) {
                             repository.getPlaylistWithSongs(playlistId).first()
                         }
-                        val songs = playlistWithSongs.songs.map { it.toSong() }
-                        if (songs.isEmpty()) return@launch
+                        val songs = playlistWithSongs?.songs?.map { it.toSong() }.orEmpty()
+                        if (songs.isEmpty()) {
+                            if (!player.isPlaying && player.mediaItemCount == 0) {
+                                stopForeground(STOP_FOREGROUND_REMOVE)
+                                stopSelf()
+                            }
+                            return@launch
+                        }
 
                         queueManager.setQueue(
                             songs       = songs,
@@ -231,21 +212,41 @@ class MusicService : MediaSessionService() {
                         )
                         queueManager.requestPlay(songs[0], userInitiated = true)
                     } catch (e: Exception) {
-                        // Playlist kosong atau DB error — tap widget jadi no-op,
-                        // minimal tinggalkan jejak di logcat (aturan emas: jangan telan error)
                         Log.e(TAG, "ACTION_PLAY_PLAYLIST gagal untuk playlistId=$playlistId", e)
+                        if (!player.isPlaying && player.mediaItemCount == 0) {
+                            stopForeground(STOP_FOREGROUND_REMOVE)
+                            stopSelf()
+                        }
                     }
                 }
             }
 
             ACTION_TOGGLE_PLAY_PAUSE -> {
-                if (player.isPlaying) player.pause()
-                else if (requestAudioFocus()) player.play()
+                promoteForegroundForWidgetAction()
+                if (player.isPlaying) {
+                    player.pause()
+                } else if (player.mediaItemCount > 0) {
+                    player.play()
+                } else {
+                    val cur = queueManager.current()
+                    if (cur != null) {
+                        playSong(cur, userInitiated = true)
+                    } else {
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    }
+                }
             }
 
             ACTION_NEXT -> {
+                promoteForegroundForWidgetAction()
                 val nextSong = queueManager.next()
-                if (nextSong != null) playSong(nextSong)
+                if (nextSong != null) {
+                    playSong(nextSong, userInitiated = true)
+                } else if (!player.isPlaying && player.mediaItemCount == 0) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
             }
         }
 
@@ -258,8 +259,6 @@ class MusicService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-
-        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
         // ── Setup Notification Channel ──────────────────────────────────────
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -275,27 +274,13 @@ class MusicService : MediaSessionService() {
             notifManager.createNotificationChannel(channel)
         }
 
-        // ── FIX BUG #8: startForeground() SEGERA di onCreate() ─────────────
-        val placeholderNotif = NotificationCompat.Builder(this, PLAYBACK_CHANNEL_ID)
-            .setContentTitle("Zmusic")
-            .setContentText("Mempersiapkan pemutaran...")
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setSilent(true)
-            .setOngoing(true)
-            .build()
-        startForeground(FOREGROUND_NOTIF_ID, placeholderNotif)
+        // NOTE: Jangan panggil startForeground() di onCreate() — MediaSessionService
+        // mengelola foreground notification secara otomatis, dan startForeground()
+        // tanpa syarat di onCreate() crash ForegroundServiceStartNotAllowedException
+        // di Android 12+ saat service di-bind dari background.
 
         // ── Build ExoPlayer ─────────────────────────────────────────────────
         player = ExoPlayer.Builder(this)
-            // FIX BUG LAG: Custom DefaultLoadControl dengan nilai eksplisit.
-            // Sebelumnya mengandalkan default Media3 yang berbeda tiap versi.
-            // Dengan explicit config:
-            //   minBufferMs = 30s  → ExoPlayer selalu jaga minimal 30s audio ter-buffer
-            //   maxBufferMs = 60s  → batas atas buffer agar tidak makan terlalu banyak RAM
-            //   bufferForPlaybackMs = 2.5s → mulai play setelah 2.5s data tersedia
-            //   bufferForPlaybackAfterRebufferMs = 5s → setelah rebuffer (koneksi putus),
-            //     tunggu 5s buffer dulu baru resume — mencegah langsung rebuffer lagi
             .setLoadControl(
                 DefaultLoadControl.Builder()
                     .setBufferDurationsMs(
@@ -311,30 +296,20 @@ class MusicService : MediaSessionService() {
                     .setUsage(C.USAGE_MEDIA)
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                     .build(),
-                // FIX BUG #2: false → kita tangani audio focus sendiri
-                false
+                // Biarkan ExoPlayer kelola Audio Focus agar juga berlaku saat play/resume
+                // lewat MediaSession, Bluetooth, notifikasi, dan FloatingPlayer.
+                true
             )
             .setHandleAudioBecomingNoisy(true)
-            // FIX BUG #1: Aktifkan PARTIAL_WAKE_LOCK agar CPU tidak sleep saat layar mati
-            .setWakeMode(PowerManager.PARTIAL_WAKE_LOCK)
+            // WAKE_MODE_NETWORK: ExoPlayer otomatis kelola wake + WiFi lock hanya saat playing
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
 
         // ── HEMAT BATERAI (mode muxed fallback) ─────────────────────────────
-        // Sejak fallback ke muxed stream (video+audio itag 18), ExoPlayer ikut
-        // men-decode track video 360p yang tidak pernah ditonton. Matikan
-        // track video sepenuhnya: hanya audio yang di-decode. Tidak berdampak
-        // pada stream audio-only (yang memang tidak punya track video).
         player.trackSelectionParameters = player.trackSelectionParameters
             .buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
             .build()
-
-        // FIX BUG #1: Akuisisi WifiLock secara manual
-        val wifiManager = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
-        wifiLock = wifiManager.createWifiLock(
-            WifiManager.WIFI_MODE_FULL_HIGH_PERF,
-            "Zmusic::WifiLock"
-        ).also { it.acquire() }
 
         audioSessionHolder.setSessionId(player.audioSessionId)
         // Attach built-in equalizer ke session ExoPlayer yang baru dibuat
@@ -371,6 +346,11 @@ class MusicService : MediaSessionService() {
                             val nextSong = queueManager.next()
                             if (nextSong != null) {
                                 currentSong = nextSong
+                                currentMoodHint = queueManager.currentMoodHint.value
+                                currentSourceQuery = queueManager.currentSourceQuery.value
+                                songStartTime = 0L
+                                accumulatedDuration = 0L
+                                hasRecordedForCurrentSong = false
                                 broadcastWidgetUpdate(nextSong, false)
                             }
                             return
@@ -418,32 +398,25 @@ class MusicService : MediaSessionService() {
                 }
             }
 
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                audioSessionHolder.setSessionId(audioSessionId)
+                equalizerManager.ensureAttached()
+            }
+
             override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_READY) {
+                    consecutiveErrorCount = 0
+                }
                 if (state == Player.STATE_ENDED) {
                     Log.d(TAG, "STATE_ENDED — currentSong=${currentSong?.title}, queueSize=${queueManager.queue.value.size}, currentIndex=${queueManager.currentIndex.value}")
-                    // STATE_ENDED sekarang hanya berarti seluruh queue ExoPlayer habis.
-                    //
-                    // Dengan gapless aktif:
-                    //   - RepeatMode.OFF di lagu terakhir: scheduleAddNextToPlayer()
-                    //     tidak add item baru (peekNextSong() return null) → ExoPlayer
-                    //     exhausted → STATE_ENDED fires → stopSelf().
-                    //   - RepeatMode.ALL: scheduleAddNextToPlayer() selalu add item berikutnya
-                    //     (wrap-around) → STATE_ENDED tidak pernah fires dalam kondisi normal.
-                    //     Kalau gagal add (network error), STATE_ENDED fires sebagai fallback
-                    //     → queueManager.next() wrap-around → playSong() restart.
-                    //   - RepeatMode.ONE: ditangani ExoPlayer native REPEAT_MODE_ONE →
-                    //     REASON_REPEAT fires di onMediaItemTransition, bukan STATE_ENDED.
                     recordCurrentPlay()
                     consecutiveErrorCount = 0
 
                     val next = queueManager.next()
                     Log.d(TAG, "STATE_ENDED — next=${next?.title}, akan ${if (next != null) "playSong" else "stopSelf"}")
                     if (next != null) {
-                        // Fallback: gapless gagal add item, tapi masih ada lagu →
-                        // restart dengan playSong() (ada gap, tapi playback lanjut)
                         playSong(next, userInitiated = false)
                     } else {
-                        abandonAudioFocus()
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
                     }
@@ -516,33 +489,19 @@ class MusicService : MediaSessionService() {
                             playerQueue.clear()
                             playerQueue.addLast(song)
 
-                            isIntendingToPlay = true
                             player.setMediaItem(buildMediaItem(song, freshUrl))
                             player.prepare()
                             player.seekTo(position)
+                            player.play()
+                            Log.d(TAG, "ErrorRetry: prepare+play ulang dari pos=$position (attempt=$consecutiveErrorCount)")
 
-                            if (requestAudioFocus()) {
-                                isIntendingToPlay = false
-                                player.play()
-                                Log.d(TAG, "ErrorRetry: berhasil, play lanjut dari pos=$position")
-                            } else {
-                                isIntendingToPlay = false
-                                // BUG FIX: Set wasPlayingBeforeFocusLoss=true agar musik
-                                // auto-resume saat audio focus dikembalikan.
-                                // Tanpa ini: setelah retry berhasil tapi focus belum
-                                // dikembalikan, music tidak akan pernah resume otomatis.
-                                wasPlayingBeforeFocusLoss = true
-                                Log.w(TAG, "ErrorRetry: audio focus gagal — akan resume saat focus kembali")
-                            }
-
-                            consecutiveErrorCount = 0
+                            // Jangan reset consecutiveErrorCount di sini — tunggu STATE_READY
                             isHandlingError.set(false)
 
-                            // Re-schedule gapless setelah retry berhasil
+                            // Re-schedule gapless setelah retry
                             scheduleAddNextToPlayer()
                         } else {
                             // ── PRE-QUEUED NEXT SONG ERROR: replace item di ExoPlayer ─
-                            // Lagu yang sedang main TIDAK terganggu sama sekali.
                             val failIdx = (0 until player.mediaItemCount)
                                 .firstOrNull { player.getMediaItemAt(it).mediaId == song.id }
                             if (failIdx != null) {
@@ -553,17 +512,18 @@ class MusicService : MediaSessionService() {
                                 player.addMediaItem(newItem)
                                 playerQueue.addLast(song)
                             }
-                            consecutiveErrorCount = 0
+                            if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) {
+                                player.prepare()
+                                if (player.playWhenReady) player.play()
+                            }
                             isHandlingError.set(false)
                         }
 
                     } catch (e: CancellationException) {
-                        isIntendingToPlay = false
                         isHandlingError.set(false)
                         throw e
                     } catch (e: Exception) {
                         Log.w(TAG, "ErrorRetry: exception saat re-fetch URL untuk ${song.id}", e)
-                        isIntendingToPlay = false
                         isHandlingError.set(false)
                         if (isCurrentSongFailing) {
                             // Current song benar-benar gagal di-retry → skip
@@ -628,7 +588,23 @@ class MusicService : MediaSessionService() {
                 if (player.isPlaying) {
                     player.pause()
                 }
+                sleepTimerManager.resetVolumeMultiplier()
                 player.volume = 1.0f
+            }
+        }
+
+        // Sync pre-queued gapless item saat antrean diubah (shuffle, reorder, removeAt)
+        serviceScope.launch {
+            queueManager.queue.drop(1).collect {
+                if (player.mediaItemCount > 1) {
+                    player.removeMediaItems(1, player.mediaItemCount)
+                }
+                while (playerQueue.size > 1) {
+                    playerQueue.removeLast()
+                }
+                if (currentSong != null && queueManager.repeatMode.value != RepeatMode.ONE) {
+                    scheduleAddNextToPlayer()
+                }
             }
         }
 
@@ -652,51 +628,6 @@ class MusicService : MediaSessionService() {
                 }
             }
         }
-    }
-
-    // ════════════════════════════════════════════════════════════════════════
-    // FIX BUG #2: Audio Focus Management
-    // ════════════════════════════════════════════════════════════════════════
-
-    private fun requestAudioFocus(): Boolean {
-        if (isAudioFocusHeld) return true
-
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(
-                    android.media.AudioAttributes.Builder()
-                        .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
-                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build()
-                )
-                .setWillPauseWhenDucked(false)
-                .setOnAudioFocusChangeListener(audioFocusListener)
-                .build()
-            audioFocusRequest = request
-            val granted = audioManager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-            if (granted) isAudioFocusHeld = true
-            granted
-        } else {
-            @Suppress("DEPRECATION")
-            val granted = audioManager.requestAudioFocus(
-                audioFocusListener,
-                AudioManager.STREAM_MUSIC,
-                AudioManager.AUDIOFOCUS_GAIN
-            ) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-            if (granted) isAudioFocusHeld = true
-            granted
-        }
-    }
-
-    private fun abandonAudioFocus() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager.abandonAudioFocus(audioFocusListener)
-        }
-        isAudioFocusHeld = false
-        wasPlayingBeforeFocusLoss = false
     }
 
     // ════════════════════════════════════════════════════════════════════════
@@ -762,16 +693,10 @@ class MusicService : MediaSessionService() {
         }
     }
 
-    // Peek lagu berikutnya dari QueueManager TANPA advance index.
-    // Digunakan untuk gapless pre-queue — hanya melihat, tidak mengubah state.
+    // Peek lagu berikutnya dari QueueManager secara atomik (tanpa advance index).
     private fun peekNextSong(): Song? {
-        val q = queueManager.queue.value
-        val idx = queueManager.currentIndex.value
-        return when (queueManager.repeatMode.value) {
-            RepeatMode.ONE  -> null // ExoPlayer handle loop sendiri via REPEAT_MODE_ONE
-            RepeatMode.ALL  -> q.getOrNull((idx + 1) % q.size.coerceAtLeast(1))
-            RepeatMode.OFF  -> q.getOrNull(idx + 1)
-        }
+        if (queueManager.repeatMode.value == RepeatMode.ONE) return null
+        return queueManager.peekNext()
     }
 
     // Jadwalkan add lagu berikutnya ke ExoPlayer untuk gapless playback.
@@ -892,31 +817,25 @@ class MusicService : MediaSessionService() {
                 //   2. Reset player ke STATE_IDLE
                 //   3. Set item baru sebagai satu-satunya item
                 // Ini yang benar — tidak perlu clearMediaItems() terpisah.
-                isIntendingToPlay = true
                 player.setMediaItem(mediaItem)
                 player.prepare()
-
-                if (requestAudioFocus()) {
-                    isIntendingToPlay = false
-                    player.play()
-                    Log.d(TAG, "playSong: audio focus granted, playing ${song.title}")
-                } else {
-                    isIntendingToPlay = false
-                    wasPlayingBeforeFocusLoss = true
-                    Log.w(TAG, "playSong: audio focus DITOLAK untuk ${song.title} — set wasPlayingBeforeFocusLoss=true")
-                }
+                player.play()
+                Log.d(TAG, "playSong: playing ${song.title}")
 
                 // Jadwalkan pre-queue lagu berikutnya untuk gapless
                 scheduleAddNextToPlayer()
 
             } catch (e: CancellationException) {
-                isIntendingToPlay = false
-                playerQueue.clear() // cleanup agar state konsisten
+                // Jangan hapus playerQueue jika playSong() baru sudah mengambil alih
+                if (currentSong?.id == song.id) {
+                    playerQueue.clear()
+                }
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "playSong GAGAL untuk ${song.title} (id=${song.id}) — skip ke lagu berikutnya", e)
-                isIntendingToPlay = false
-                playerQueue.clear()
+                if (currentSong?.id == song.id) {
+                    playerQueue.clear()
+                }
                 playNextAuto()
             }
         }
@@ -933,7 +852,6 @@ class MusicService : MediaSessionService() {
             playSong(next, userInitiated = false)
         } else {
             Log.d(TAG, "playNextAuto — queue habis, stopSelf()")
-            abandonAudioFocus()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
@@ -965,13 +883,17 @@ class MusicService : MediaSessionService() {
         val moodHint = currentMoodHint
         val sourceQuery = currentSourceQuery
 
-        recordingScope.launch {
-            repository.recordPlay(
-                song = song,
-                durationListened = snapshot,
-                moodScreenHint = moodHint,
-                sourceQuery = sourceQuery
-            )
+        appScope.launch {
+            try {
+                repository.recordPlay(
+                    song = song,
+                    durationListened = snapshot,
+                    moodScreenHint = moodHint,
+                    sourceQuery = sourceQuery
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "recordPlay gagal untuk ${song.id}", e)
+            }
         }
     }
 
@@ -1008,30 +930,8 @@ class MusicService : MediaSessionService() {
     // ════════════════════════════════════════════════════════════════════════
 
     override fun onDestroy() {
-        // Safety net: record lagu yang sedang berjalan sebelum service mati
-        val song = currentSong
-        if (song != null && !hasRecordedForCurrentSong) {
-            // FIX: Konsisten dengan recordCurrentPlay() — snapshot atomik
-            val snapshot = accumulatedDuration +
-                if (songStartTime > 0L) System.currentTimeMillis() - songStartTime else 0L
-            if (snapshot >= 10_000) {
-                hasRecordedForCurrentSong = true
-                val moodHint = currentMoodHint
-                val sourceQuery = currentSourceQuery
-                try {
-                    runBlocking {
-                        withTimeout(3000L) {
-                            repository.recordPlay(
-                                song = song,
-                                durationListened = snapshot,
-                                moodScreenHint = moodHint,
-                                sourceQuery = sourceQuery
-                            )
-                        }
-                    }
-                } catch (e: Exception) { Log.w(TAG, "recordCurrentPlay: exception", e) }
-            }
-        }
+        // Safety net: record lagu yang sedang berjalan via appScope (non-blocking, bertahan setelah onDestroy)
+        recordCurrentPlay()
 
         // ── Cleanup ─────────────────────────────────────────────────────────
         sleepTimerManager.cancel()
@@ -1041,19 +941,7 @@ class MusicService : MediaSessionService() {
         prefetchCache.clear()
         playerQueue.clear()        // GAPLESS: cleanup playerQueue
 
-        // FIX BUG #2: Abandon audio focus saat service mati
-        abandonAudioFocus()
-
-        // FIX BUG #1: Release WifiLock — wajib dilepas agar tidak leak
-        if (wifiLock?.isHeld == true) {
-            wifiLock?.release()
-        }
-        wifiLock = null
-
         serviceScope.cancel()
-
-        // FIX BUG #3: recordingScope di-cancel TERAKHIR
-        recordingScope.cancel()
 
         mediaSession.release()
         player.release()

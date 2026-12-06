@@ -9,8 +9,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.MediaType.Companion.toMediaType
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -119,20 +117,35 @@ class LyricsRepository @Inject constructor(
 
     // ── LRC Parser ─────────────────────────────────────────────────────────
 
-    // FIX #20-equivalent: Regex dicompile sekali
-    private val lrcPattern = Regex("""^\[(\d{2}):(\d{2})\.(\d{2,3})](.*)""")
+    // FIX: Support multi-timestamp LRC lines seperti [00:15.20][01:30.50]Chorus
+    private val lrcTimestampRegex = Regex("""\[(\d{2}):(\d{2})\.(\d{2,3})]""")
 
     private fun parseLrc(lrc: String): List<LyricLine> {
         if (lrc.isBlank()) return emptyList()
         val result = mutableListOf<LyricLine>()
 
-        lrc.lines().forEach { line ->
-            val match = lrcPattern.find(line.trim()) ?: return@forEach
-            val (min, sec, ms, text) = match.destructured
-            val timeMs = min.toLong() * 60_000 +
-                         sec.toLong() * 1_000 +
-                         (if (ms.length == 2) ms.toLong() * 10 else ms.toLong())
-            result.add(LyricLine(timeMs = timeMs, text = text.trim()))
+        lrc.lines().forEach { rawLine ->
+            val trimmed = rawLine.trim()
+            if (trimmed.isEmpty()) return@forEach
+
+            val timestamps = mutableListOf<Long>()
+            var pos = 0
+            while (pos < trimmed.length && trimmed[pos] == '[') {
+                val match = lrcTimestampRegex.matchAt(trimmed, pos) ?: break
+                val (min, sec, ms) = match.destructured
+                val timeMs = min.toLong() * 60_000 +
+                             sec.toLong() * 1_000 +
+                             (if (ms.length == 2) ms.toLong() * 10 else ms.toLong())
+                timestamps.add(timeMs)
+                pos = match.range.last + 1
+            }
+
+            if (timestamps.isNotEmpty()) {
+                val text = trimmed.substring(pos).trim()
+                timestamps.forEach { timeMs ->
+                    result.add(LyricLine(timeMs = timeMs, text = text))
+                }
+            }
         }
 
         return result.sortedBy { it.timeMs }
@@ -146,35 +159,22 @@ class LyricsRepository @Inject constructor(
                 val maxChunkSize = 450
 
                 if (text.length <= maxChunkSize) {
-                    translateChunk(text, targetLang)
+                    translateChunk(text, targetLang) ?: fallbackTranslate(text, targetLang)
                 } else {
-                    val lines = text.lines()
-                    val chunks = mutableListOf<String>()
-                    val currentChunk = StringBuilder()
-
-                    for (line in lines) {
-                        if (currentChunk.length + line.length + 1 > maxChunkSize) {
-                            if (currentChunk.isNotEmpty()) {
-                                chunks.add(currentChunk.toString())
-                                currentChunk.clear()
-                            }
+                    val chunks = splitIntoChunks(text, maxChunkSize)
+                    var anyTranslated = false
+                    val translatedChunks = chunks.map { chunk ->
+                        val translated = translateChunk(chunk, targetLang)
+                            ?: fallbackTranslate(chunk, targetLang)
+                        if (translated != null) {
+                            anyTranslated = true
+                            translated
+                        } else {
+                            chunk
                         }
-                        if (currentChunk.isNotEmpty()) currentChunk.append("\n")
-                        currentChunk.append(line)
-                    }
-                    if (currentChunk.isNotEmpty()) {
-                        chunks.add(currentChunk.toString())
                     }
 
-                    val translatedChunks = chunks.mapNotNull { chunk ->
-                        translateChunk(chunk, targetLang)
-                    }
-
-                    if (translatedChunks.isEmpty()) {
-                        fallbackTranslate(text, targetLang)
-                    } else {
-                        translatedChunks.joinToString("\n")
-                    }
+                    if (!anyTranslated) null else translatedChunks.joinToString("\n")
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -183,6 +183,31 @@ class LyricsRepository @Inject constructor(
                 fallbackTranslate(text, targetLang)
             }
         }
+
+    private fun splitIntoChunks(text: String, maxChunkSize: Int): List<String> {
+        val chunks = mutableListOf<String>()
+        val currentChunk = StringBuilder()
+
+        for (rawLine in text.lines()) {
+            val parts = if (rawLine.length <= maxChunkSize) {
+                listOf(rawLine)
+            } else {
+                rawLine.chunked(maxChunkSize)
+            }
+            for (part in parts) {
+                if (currentChunk.length + part.length + 1 > maxChunkSize && currentChunk.isNotEmpty()) {
+                    chunks.add(currentChunk.toString())
+                    currentChunk.clear()
+                }
+                if (currentChunk.isNotEmpty()) currentChunk.append("\n")
+                currentChunk.append(part)
+            }
+        }
+        if (currentChunk.isNotEmpty()) {
+            chunks.add(currentChunk.toString())
+        }
+        return chunks
+    }
 
     // FIX #8: response.use {} untuk mencegah connection leak
     private fun translateChunk(text: String, targetLang: String): String? {
@@ -214,28 +239,33 @@ class LyricsRepository @Inject constructor(
         }
     }
 
-    // FIX #8: response.use {} untuk mencegah connection leak
+    // FIX: Lingva API pakai GET /api/v1/{source}/{target}/{encodedQuery}
     private fun fallbackTranslate(text: String, targetLang: String): String? {
         return try {
-            val jsonBody = JSONObject().apply {
-                put("q", text)
-                put("source", "en")
-                put("target", targetLang)
-            }.toString()
-            val requestBody = jsonBody.toRequestBody("application/json".toMediaType())
+            val chunks = if (text.length <= 600) listOf(text) else splitIntoChunks(text, 600)
+            var anyTranslated = false
+            val results = chunks.map { chunk ->
+                val url = "https://lingva.ml/api/v1/auto/${Uri.encode(targetLang)}/${Uri.encode(chunk)}"
+                val request = Request.Builder()
+                    .url(url)
+                    .get()
+                    .build()
 
-            val request = Request.Builder()
-                .url("https://lingva.ml/api/v1/")
-                .post(requestBody)
-                .build()
-
-            val response = client.newCall(request).execute()
-            response.use { resp ->
-                if (!resp.isSuccessful) return null
-                val body = resp.body?.string() ?: return null
-                val json = JSONObject(body)
-                json.optString("translation").takeIf { it.isNotBlank() }
+                val response = client.newCall(request).execute()
+                val translated = response.use { resp ->
+                    if (!resp.isSuccessful) return@use null
+                    val body = resp.body?.string() ?: return@use null
+                    val json = JSONObject(body)
+                    json.optString("translation").takeIf { it.isNotBlank() }
+                }
+                if (translated != null) {
+                    anyTranslated = true
+                    translated
+                } else {
+                    chunk
+                }
             }
+            if (!anyTranslated) null else results.joinToString("\n")
         } catch (e: Exception) {
             Log.w(TAG, "fallbackTranslate (Lingva) gagal — terjemahan menyerah", e)
             null

@@ -179,8 +179,7 @@ private fun EqBandSlider(
     onLevelChange: (Int) -> Unit
 ) {
     val range            = (maxLevel - minLevel).toFloat().coerceAtLeast(1f)
-    val normalizedValue  = (level - minLevel).toFloat() / range
-    val animatedValue    by animateFloatAsState(targetValue = normalizedValue, animationSpec = tween(150), label = "eqBand$band")
+    val normalizedValue  = ((level - minLevel).toFloat() / range).coerceIn(0f, 1f)
 
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(48.dp)) {
         Text(
@@ -197,7 +196,7 @@ private fun EqBandSlider(
                 onValueChange = { v -> onLevelChange((minLevel + v * range).toInt()) },
                 enabled       = enabled,
                 modifier      = Modifier
-                    .width(140.dp)
+                    .requiredWidth(140.dp)
                     .height(48.dp)
                     .graphicsLayer { rotationZ = 270f },
                 colors = SliderDefaults.colors(

@@ -2,10 +2,10 @@ package com.zaaam.Zmusic.data
 
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.MediaType.Companion.toMediaType
 import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
+import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -52,11 +52,15 @@ class NewPipeDownloader @Inject constructor(
             }
         }
 
-        val body = request.dataToSend()?.let {
-            it.toRequestBody("application/json".toMediaType())
-        }
+        val method = request.httpMethod()
+        val body = request.dataToSend()?.toRequestBody(null)
+            ?: if (method.equals("POST", ignoreCase = true) || method.equals("PUT", ignoreCase = true)) {
+                ByteArray(0).toRequestBody(null)
+            } else {
+                null
+            }
 
-        requestBuilder.method(request.httpMethod(), body)
+        requestBuilder.method(method, body)
 
         // FIX #7: Wrap response dalam .use {} agar body SELALU di-close,
         // bahkan kalau ada exception sebelum .string() dipanggil.
@@ -64,6 +68,9 @@ class NewPipeDownloader @Inject constructor(
         // response body leak → connection pool exhaustion.
         val response = client.newCall(requestBuilder.build()).execute()
         return response.use { resp ->
+            if (resp.code == 429) {
+                throw ReCaptchaException("reCaptcha Challenge requested", request.url())
+            }
             Response(
                 resp.code,
                 resp.message,

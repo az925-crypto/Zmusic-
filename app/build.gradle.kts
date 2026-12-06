@@ -6,11 +6,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.dagger.hilt.android")
     id("com.google.devtools.ksp")
+    // StringFog via buildscript classpath (mavenCentral 5.2.0) — bukan via portal
     id("stringfog")
 }
-
-// StringFog via buildscript classpath (mavenCentral 5.2.0) — bukan via portal
-apply(plugin = "stringfog")
 
 android {
     namespace = "com.zaaam.Zmusic"

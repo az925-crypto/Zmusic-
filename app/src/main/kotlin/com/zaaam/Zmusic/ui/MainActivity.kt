@@ -1,10 +1,16 @@
 package com.zaaam.Zmusic.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -29,8 +35,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
@@ -114,6 +122,8 @@ import com.zaaam.Zmusic.ui.recent.RecentlyPlayedScreen
 import com.zaaam.Zmusic.ui.recent.RecentlyPlayedViewModel
 import com.zaaam.Zmusic.ui.explore.ExploreScreen
 import com.zaaam.Zmusic.ui.explore.ExploreViewModel
+import com.zaaam.Zmusic.ui.wrapped.WrappedScreen
+import com.zaaam.Zmusic.ui.wrapped.WrappedViewModel
 import com.zaaam.Zmusic.ui.theme.FloatingNavBg
 import com.zaaam.Zmusic.ui.theme.FloatingNavBorder
 import com.zaaam.Zmusic.ui.theme.NavActiveGlow
@@ -138,6 +148,7 @@ sealed class Screen(val route: String, val label: String) {
     object Equalizer     : Screen("equalizer", "Equalizer")
     object Artist        : Screen("artist/{artistName}", "Artis")
     object SmartPlaylist : Screen("smart_playlist", "Smart Playlist")
+    object Wrapped       : Screen("wrapped", "Wrapped")
 }
 
 // Nav items with selected/unselected icon pairs
@@ -164,7 +175,8 @@ private val hideBottomBarRoutes = setOf(
     Screen.Settings.route,
     Screen.Equalizer.route,
     "artist/{artistName}",
-    Screen.SmartPlaylist.route
+    Screen.SmartPlaylist.route,
+    Screen.Wrapped.route
 )
 
 // Routes that show bottom bar but are sub-pages (for back navigation)
@@ -176,9 +188,22 @@ private val subPageRoutes = setOf(
 
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* hasil izin notifikasi ditangani sistem */ }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+
         setContent {
             ZmusicTheme {
                 ZmusicApp()
@@ -210,6 +235,11 @@ fun ZmusicApp() {
     val hideBottomBar      =  currentDestination?.route in hideBottomBarRoutes
     // Accent dinamis tab aktif — dari lagu yang diputar (fallback #FF375F)
     val tabAccent = rememberExtractedAccent(song?.thumbnailUrl)
+    val navigateToPlayer: () -> Unit = {
+        navController.navigate(Screen.Player.route) {
+            launchSingleTop = true
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -227,7 +257,7 @@ fun ZmusicApp() {
                             onPlayPauseClick  = { playerViewModel.togglePlayPause() },
                             onNextClick       = { playerViewModel.skipNext() },
                             onPreviousClick   = { playerViewModel.skipPrevious() },
-                            onBarClick        = { navController.navigate(Screen.Player.route) },
+                            onBarClick        = navigateToPlayer,
                             hazeState         = hazeState
                         )
                     }
@@ -273,7 +303,7 @@ fun ZmusicApp() {
                     viewModel       = homeViewModel,
                     onSongClick     = { clickedSong, queue ->
                         playerViewModel.playSong(clickedSong, queue, autoShuffle = true)
-                        navController.navigate(Screen.Player.route)
+                        navController.navigate(Screen.Player.route) { launchSingleTop = true }
                     },
                     onSongLongClick = { clickedSong -> songToAddToPlaylist = clickedSong },
                     navActions      = HomeNavActions(
@@ -319,7 +349,7 @@ fun ZmusicApp() {
                     viewModel       = searchViewModel,
                     onSongClick     = { clickedSong, queue ->
                         playerViewModel.playSong(clickedSong, queue, autoShuffle = true)
-                        navController.navigate(Screen.Player.route)
+                        navController.navigate(Screen.Player.route) { launchSingleTop = true }
                     },
                     onSongLongClick = { clickedSong -> songToAddToPlaylist = clickedSong }
                 )
@@ -331,7 +361,7 @@ fun ZmusicApp() {
                     viewModel       = moodViewModel,
                     onSongClick     = { clickedSong, queue, moodName ->
                         playerViewModel.playSong(clickedSong, queue, moodHint = moodName, autoShuffle = true)
-                        navController.navigate(Screen.Player.route)
+                        navController.navigate(Screen.Player.route) { launchSingleTop = true }
                     },
                     onSongLongClick = { clickedSong -> songToAddToPlaylist = clickedSong }
                 )
@@ -345,7 +375,7 @@ fun ZmusicApp() {
                     },
                     onSongClick                = { clickedSong, queue ->
                         playerViewModel.playSong(clickedSong, queue)
-                        navController.navigate(Screen.Player.route)
+                        navController.navigate(Screen.Player.route) { launchSingleTop = true }
                     },
                     onSongLongClick            = { clickedSong -> songToAddToPlaylist = clickedSong },
                     onNavigateToSmartPlaylist  = { navController.navigate(Screen.SmartPlaylist.route) }
@@ -362,18 +392,18 @@ fun ZmusicApp() {
                     onNavigateBack = { navController.popBackStack() },
                     onSongClick    = { clickedSong, songs ->
                         playerViewModel.playPlaylistShuffled(songs, clickedSong)
-                        navController.navigate(Screen.Player.route)
+                        navController.navigate(Screen.Player.route) { launchSingleTop = true }
                     },
                     onPlayAll      = { songs ->
                         if (songs.isNotEmpty()) {
                             playerViewModel.playSong(songs.first(), songs)
-                            navController.navigate(Screen.Player.route)
+                            navController.navigate(Screen.Player.route) { launchSingleTop = true }
                         }
                     },
                     onShuffleAll   = { songs ->
                         if (songs.isNotEmpty()) {
                             playerViewModel.playPlaylistShuffled(songs)
-                            navController.navigate(Screen.Player.route)
+                            navController.navigate(Screen.Player.route) { launchSingleTop = true }
                         }
                     }
                 )
@@ -381,16 +411,29 @@ fun ZmusicApp() {
 
             composable(Screen.Stats.route) {
                 val statsViewModel: StatsViewModel = hiltViewModel()
-                StatsScreen(viewModel = statsViewModel)
+                StatsScreen(
+                    viewModel = statsViewModel,
+                    onOpenWrapped = { navController.navigate(Screen.Wrapped.route) { launchSingleTop = true } }
+                )
+            }
+
+            composable(Screen.Wrapped.route) {
+                val wrappedViewModel: WrappedViewModel = hiltViewModel()
+                WrappedScreen(
+                    viewModel      = wrappedViewModel,
+                    onNavigateBack = { navController.popBackStack() }
+                )
             }
 
             composable(Screen.Player.route) {
                 PlayerScreen(
                     viewModel             = playerViewModel,
                     onNavigateBack        = { navController.popBackStack() },
-                    onNavigateToEqualizer = { navController.navigate(Screen.Equalizer.route) },
+                    onNavigateToEqualizer = { navController.navigate(Screen.Equalizer.route) { launchSingleTop = true } },
                     onNavigateToArtist    = { artistName ->
-                        navController.navigate("artist/${java.net.URLEncoder.encode(artistName, "UTF-8")}")
+                        if (artistName.isNotBlank()) {
+                            navController.navigate("artist/${Uri.encode(artistName)}")
+                        }
                     }
                 )
             }
@@ -409,8 +452,8 @@ fun ZmusicApp() {
                 arguments = listOf(navArgument("artistName") { type = NavType.StringType })
             ) { backStackEntry ->
                 val artistViewModel: ArtistViewModel = hiltViewModel()
-                val rawName   = backStackEntry.arguments?.getString("artistName") ?: ""
-                val artistName = try { java.net.URLDecoder.decode(rawName, "UTF-8") } catch (_: Exception) { rawName }
+                // Navigation Compose sudah otomatis decode URI argument — jangan double-decode
+                val artistName = backStackEntry.arguments?.getString("artistName").orEmpty()
                 LaunchedEffect(artistName) {
                     if (artistName.isNotBlank()) artistViewModel.loadArtist(artistName)
                 }
@@ -418,7 +461,7 @@ fun ZmusicApp() {
                     viewModel       = artistViewModel,
                     onSongClick     = { clickedSong, queue ->
                         playerViewModel.playSong(clickedSong, queue)
-                        navController.navigate(Screen.Player.route)
+                        navController.navigate(Screen.Player.route) { launchSingleTop = true }
                     },
                     onSongLongClick = { clickedSong -> songToAddToPlaylist = clickedSong },
                     onNavigateBack  = { navController.popBackStack() }
@@ -431,7 +474,7 @@ fun ZmusicApp() {
                     viewModel       = spViewModel,
                     onSongClick     = { clickedSong, queue ->
                         playerViewModel.playSong(clickedSong, queue)
-                        navController.navigate(Screen.Player.route)
+                        navController.navigate(Screen.Player.route) { launchSingleTop = true }
                     },
                     onSongLongClick = { clickedSong -> songToAddToPlaylist = clickedSong },
                     onNavigateBack  = { navController.popBackStack() }
@@ -445,7 +488,7 @@ fun ZmusicApp() {
                     viewModel       = trendingViewModel,
                     onSongClick     = { clickedSong, queue ->
                         playerViewModel.playSong(clickedSong, queue, autoShuffle = true)
-                        navController.navigate(Screen.Player.route)
+                        navController.navigate(Screen.Player.route) { launchSingleTop = true }
                     },
                     onSongLongClick = { clickedSong -> songToAddToPlaylist = clickedSong },
                     onBack          = { navController.popBackStack() }
@@ -458,7 +501,7 @@ fun ZmusicApp() {
                     viewModel       = recentViewModel,
                     onSongClick     = { clickedSong: Song, queue: List<Song> ->
                         playerViewModel.playSong(clickedSong, queue, autoShuffle = true)
-                        navController.navigate(Screen.Player.route)
+                        navController.navigate(Screen.Player.route) { launchSingleTop = true }
                     },
                     onSongLongClick = { clickedSong: Song -> songToAddToPlaylist = clickedSong },
                     onBack          = { navController.popBackStack() }
@@ -471,7 +514,7 @@ fun ZmusicApp() {
                     viewModel       = exploreViewModel,
                     onSongClick     = { clickedSong, queue ->
                         playerViewModel.playSong(clickedSong, queue, autoShuffle = true)
-                        navController.navigate(Screen.Player.route)
+                        navController.navigate(Screen.Player.route) { launchSingleTop = true }
                     },
                     onSongLongClick = { clickedSong -> songToAddToPlaylist = clickedSong },
                     onBack          = { navController.popBackStack() }
@@ -527,7 +570,7 @@ fun ZmusicApp() {
                 onDismissRequest = { songToAddToPlaylist = null },
                 title = { Text("Tambah ke Playlist") },
                 text  = {
-                    Column {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                         playlists.forEach { playlist ->
                             TextButton(
                                 onClick = {

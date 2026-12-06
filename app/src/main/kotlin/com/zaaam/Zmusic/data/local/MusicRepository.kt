@@ -25,6 +25,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -33,6 +34,7 @@ import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
+import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import java.io.File
@@ -72,7 +74,7 @@ class MusicRepository @Inject constructor(
             title = name ?: return null,
             artist = uploaderName?.removeSuffix(" - Topic") ?: "Unknown",
             thumbnailUrl = hdThumbnail,
-            duration = duration * 1000L
+            duration = duration.coerceAtLeast(0L) * 1000L
         )
     }
 
@@ -126,7 +128,13 @@ class MusicRepository @Inject constructor(
                 "https://www.youtube.com/watch?v=$videoId"
             )
 
-            val streams = streamInfo.audioStreams.filter { it.content != null }
+            val validAudio = streamInfo.audioStreams.filter {
+                it.isUrl && !it.content.isNullOrBlank()
+            }
+            val progressiveAudio = validAudio.filter {
+                it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP
+            }
+            val streams = progressiveAudio.ifEmpty { validAudio }
             val bestStream = streams.filter { it.averageBitrate > 0 }
                 .maxByOrNull { it.averageBitrate }
                 ?: streams.firstOrNull()
@@ -164,8 +172,13 @@ class MusicRepository @Inject constructor(
                     // biasanya itag 18 / 360p) masih ada. ExoPlayer bisa
                     // memutarnya dan audio tetap keluar.
                     // Trade-off: bandwidth lebih besar (ikut narik track video).
-                    val muxed = streamInfo.videoStreams
-                        .filter { it.content != null }
+                    val validMuxed = streamInfo.videoStreams.filter {
+                        it.isUrl && !it.content.isNullOrBlank()
+                    }
+                    val progressiveMuxed = validMuxed.filter {
+                        it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP
+                    }
+                    val muxed = progressiveMuxed.ifEmpty { validMuxed }
                         .minByOrNull { it.height }  // resolusi terendah = hemat kuota
                     if (muxed != null) {
                         Log.w(
@@ -403,7 +416,7 @@ class MusicRepository @Inject constructor(
                 "bunga", "indah", "bintang", "kamu", "hatiku", "mimpi",
                 "berdua", "duet", "pacar", "hati", "senja",
                 "matahari", "cantik", "rindu", "dekat", "genggam",
-                "setia", "selamanya", "bersamamu", "cintaku", "sayangku",
+                "setia", "selamanya", "bersamamu", "cintaku",
                 "jiwaku", "nafas", "bidadari", "surgaku", "duniaku",
                 "bahagia", "cintai", "mencinta", "tersayang", "kaulah",
                 "engkau", "dirimu", "aku dan kamu", "kita", "berdansa",
@@ -487,10 +500,11 @@ class MusicRepository @Inject constructor(
     )
 
     // FIX #11: Pre-build index untuk single-word lookup O(words) bukan O(keywords)
+    // Kata dengan spasi atau tanda hubung '-' masuk multiWordKeywords karena splitRegex memecah '-'
     private val singleWordIndex: Map<String, MutableList<Pair<Mood, Float>>> = buildMap {
         for ((mood, keywords) in moodKeywordsWeighted) {
             for (kw in keywords) {
-                if (!kw.word.contains(' ')) {
+                if (!kw.word.contains(' ') && !kw.word.contains('-')) {
                     getOrPut(kw.word) { mutableListOf() }.add(mood to kw.weight)
                 }
             }
@@ -498,7 +512,7 @@ class MusicRepository @Inject constructor(
     }
 
     private val multiWordKeywords: Map<Mood, List<MoodKeyword>> = moodKeywordsWeighted.mapValues { (_, keywords) ->
-        keywords.filter { it.word.contains(' ') }
+        keywords.filter { it.word.contains(' ') || it.word.contains('-') }
     }
 
     fun detectMoodByKeyword(song: Song): String? {
@@ -632,7 +646,7 @@ class MusicRepository @Inject constructor(
 
     suspend fun addToPlaylist(playlistId: Long, song: Song) {
         songDao.insertOrIgnore(song.toEntity())
-        val position = playlistDao.getSongCount(playlistId)
+        val position = playlistDao.getNextPosition(playlistId)
         playlistDao.addSong(PlaylistSongCrossRef(playlistId, song.id, position))
     }
 
@@ -641,10 +655,15 @@ class MusicRepository @Inject constructor(
 
     fun getAllPlaylists(): Flow<List<PlaylistEntity>> = playlistDao.getAllPlaylists()
 
-    fun getPlaylistWithSongs(playlistId: Long): Flow<PlaylistWithSongs> =
-        playlistDao.getPlaylistWithSongs(playlistId)
+    fun getPlaylistWithSongs(playlistId: Long): Flow<PlaylistWithSongs?> =
+        combine(
+            playlistDao.getPlaylistById(playlistId),
+            playlistDao.getSongsForPlaylistOrdered(playlistId)
+        ) { playlist, songs ->
+            playlist?.let { PlaylistWithSongs(playlist = it, songs = songs) }
+        }
 
-    suspend fun deletePlaylist(playlistId: Long) = playlistDao.delete(playlistId)
+    suspend fun deletePlaylist(playlistId: Long) = playlistDao.deletePlaylistAndSongs(playlistId)
 
     // ── Play History / Stats ───────────────────────────────────────────────
 

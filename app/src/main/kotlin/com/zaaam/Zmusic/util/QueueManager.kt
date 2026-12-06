@@ -184,7 +184,8 @@ class QueueManager @Inject constructor(
             } else {
                 recentMoodPattern = recentPattern
                 queueMoodCache = repository.detectMoodBatch(_queue.value)
-                val rest = _queue.value.filter { it.id != currentSong?.id }
+                val curIdx = _currentIndex.value
+                val rest = _queue.value.filterIndexed { i, _ -> i != curIdx }
                 val shuffled = trueShuffleWithAntiCluster(rest)
                 _queue.value = listOfNotNull(currentSong) + shuffled
                 _currentIndex.value = 0
@@ -256,6 +257,20 @@ class QueueManager @Inject constructor(
         }
     }
 
+    /** Peek lagu berikutnya secara atomik di bawah lock (tanpa menggeser currentIndex). */
+    fun peekNext(): Song? {
+        synchronized(lock) {
+            val q = _queue.value
+            if (q.isEmpty()) return null
+            val idx = _currentIndex.value
+            return when (_repeatMode.value) {
+                RepeatMode.ONE -> q.getOrNull(idx)
+                RepeatMode.ALL -> q[(idx + 1) % q.size]
+                RepeatMode.OFF -> q.getOrNull(idx + 1)
+            }
+        }
+    }
+
     // FIX TAMBAHAN: hasNext() dan hasPrevious() juga dibungkus synchronized(lock)
     // untuk konsistensi — mencegah TOCTOU yang sama dengan current().
     fun hasNext(): Boolean {
@@ -279,7 +294,18 @@ class QueueManager @Inject constructor(
             if (index < 0 || index >= q.size) return
 
             val wasPlayingThisIndex = index == _currentIndex.value
-            q.removeAt(index)
+            val removedSong = q.removeAt(index)
+
+            if (!_isShuffled.value) {
+                originalQueue = q.toList()
+            } else {
+                val origMutable = originalQueue.toMutableList()
+                val origIdx = origMutable.indexOfFirst { it.id == removedSong.id }
+                if (origIdx >= 0) {
+                    origMutable.removeAt(origIdx)
+                    originalQueue = origMutable
+                }
+            }
 
             if (q.isEmpty()) {
                 _queue.value = emptyList()
@@ -295,6 +321,9 @@ class QueueManager @Inject constructor(
 
             _queue.value = q
             _currentIndex.value = newIndex
+            if (!_isShuffled.value) {
+                originalQueue = q.toList()
+            }
 
             if (wasPlayingThisIndex && q.isNotEmpty()) {
                 requestPlay(q[newIndex], userInitiated = true)
@@ -320,6 +349,9 @@ class QueueManager @Inject constructor(
             }
             _queue.value = q
             _currentIndex.value = newIndex
+            if (!_isShuffled.value) {
+                originalQueue = q.toList()
+            }
         }
     }
 

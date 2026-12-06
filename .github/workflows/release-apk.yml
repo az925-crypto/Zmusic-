@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag rilis (misal v2.2.8)'
+        description: 'Tag rilis (misal v2.2.9)'
         required: true
-        default: 'v2.2.8'
+        default: 'v2.2.9'
   push:
     tags: ['v*']
 
@@ -42,17 +42,51 @@ jobs:
           sed -i '/org.gradle.java.home/d' gradle.properties
           cat gradle.properties
 
+      - name: Siapkan keystore resmi (bila Secrets tersedia)
+        id: official_ks
+        env:
+          KS_B64: ${{ secrets.ZMUSIC_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > /tmp/official-release.jks
+            echo "ZMUSIC_KEYSTORE_PATH=/tmp/official-release.jks" >> "$GITHUB_ENV"
+            echo "has_official=true" >> "$GITHUB_OUTPUT"
+            echo "Menggunakan keystore resmi dari Secrets."
+          else
+            echo "has_official=false" >> "$GITHUB_OUTPUT"
+            echo "Secrets ZMUSIC_KEYSTORE_BASE64 kosong — akan pakai trial keystore."
+          fi
+
       - name: Build release APK
+        env:
+          ZMUSIC_KEYSTORE_PASSWORD: ${{ secrets.ZMUSIC_KEYSTORE_PASSWORD }}
+          ZMUSIC_KEY_ALIAS: ${{ secrets.ZMUSIC_KEY_ALIAS }}
+          ZMUSIC_KEY_PASSWORD: ${{ secrets.ZMUSIC_KEY_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon --stacktrace
 
-      # Signing trial: keystore sekali-pakai di runner, hanya agar APK bisa
-      # dipasang sideload untuk uji. Kunci rilis resmi TETAP via Secrets ZMUSIC_*.
-      - name: Sign APK dengan trial keystore
+      # Jika keystore resmi dipakai, rename APK signed dari Gradle; jika tidak,
+      # fallback ke signing trial (keystore sekali-pakai agar bisa sideload untuk uji).
+      - name: Siapkan / Sign APK
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
+          HAS_OFFICIAL: ${{ steps.official_ks.outputs.has_official }}
         run: |
           set -e
-          echo "tag: $TAG"
+          echo "tag: $TAG (official=$HAS_OFFICIAL)"
+          SIGNED="app/build/outputs/apk/release/zmusic-$TAG-release-signed.apk"
+          if [ "$HAS_OFFICIAL" = "true" ]; then
+            OFFICIAL_APK=$(ls app/build/outputs/apk/release/*release*.apk 2>/dev/null | grep -v unsigned | head -1)
+            if [ -z "$OFFICIAL_APK" ]; then
+              echo "ERROR: APK release signed tidak ditemukan"
+              ls -la app/build/outputs/apk/release/ || true
+              exit 1
+            fi
+            cp "$OFFICIAL_APK" "$SIGNED"
+            BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            "$BT/apksigner" verify --print-certs "$SIGNED"
+            echo "SIGNED_APK=$SIGNED" >> "$GITHUB_ENV"
+            exit 0
+          fi
           KEYSTORE=/tmp/trial-release.jks
           keytool -genkeypair -v -keystore "$KEYSTORE" -alias trial \
             -keyalg RSA -keysize 2048 -validity 3650 \
@@ -60,8 +94,6 @@ jobs:
             -dname "CN=Zmusic Trial, OU=Dev, O=Zmusic, L=ID, ST=ID, C=ID"
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           echo "build-tools: $BT"
-          # Pilih APK unsigned bila ada, kalau tidak ambil APK pertama.
-          # Gagal eksplisit bila direktori kosong agar tidak lanjut dengan input kosong.
           UNSIGNED=$(ls app/build/outputs/apk/release/*unsigned*.apk 2>/dev/null | head -1)
           if [ -z "$UNSIGNED" ]; then
             UNSIGNED=$(ls app/build/outputs/apk/release/*.apk 2>/dev/null | head -1)
@@ -73,7 +105,6 @@ jobs:
           fi
           echo "input: $UNSIGNED"
           ALIGNED="app/build/outputs/apk/release/zmusic-$TAG-aligned.apk"
-          SIGNED="app/build/outputs/apk/release/zmusic-$TAG-release-signed.apk"
           "$BT/zipalign" -p -f 4 "$UNSIGNED" "$ALIGNED"
           "$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass pass:android \
             --key-pass pass:android --ks-key-alias trial --out "$SIGNED" "$ALIGNED"

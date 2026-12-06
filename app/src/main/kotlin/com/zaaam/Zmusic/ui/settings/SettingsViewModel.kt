@@ -5,16 +5,19 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.zaaam.Zmusic.data.SettingsRepository
 import com.zaaam.Zmusic.service.FloatingPlayerService
 import com.zaaam.Zmusic.util.AudioDownloadManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
@@ -38,7 +41,9 @@ class SettingsViewModel @Inject constructor(
 
     fun refreshStorageInfo() {
         viewModelScope.launch {
-            _storageUsedLabel.value = downloadManager.getStorageUsedLabel()
+            _storageUsedLabel.value = withContext(Dispatchers.IO) {
+                downloadManager.getStorageUsedLabel()
+            }
         }
     }
 
@@ -46,7 +51,7 @@ class SettingsViewModel @Inject constructor(
         if (enabled && !Settings.canDrawOverlays(context)) return
         settingsRepository.setFloatingBubbleEnabled(enabled)
         if (enabled) {
-            context.startService(Intent(context, FloatingPlayerService::class.java))
+            ContextCompat.startForegroundService(context, Intent(context, FloatingPlayerService::class.java))
         } else {
             context.stopService(Intent(context, FloatingPlayerService::class.java))
         }

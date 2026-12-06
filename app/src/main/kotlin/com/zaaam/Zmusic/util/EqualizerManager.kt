@@ -86,11 +86,17 @@ class EqualizerManager @Inject constructor(
     }
 
     private fun attachToSession(sessionId: Int) {
+        var createdEq: Equalizer? = null
         try {
-            equalizer?.release()
+            try {
+                equalizer?.release()
+            } catch (e: Exception) {
+                Log.w(TAG, "release equalizer lama gagal", e)
+            }
             equalizer = null
 
             val eq = Equalizer(0, sessionId)
+            createdEq = eq
             lastSessionId = sessionId
 
             // Baca metadata dari device
@@ -127,8 +133,10 @@ class EqualizerManager @Inject constructor(
             equalizer = eq
 
         } catch (e: Exception) {
-            // EQ tidak tersedia di perangkat ini — biarkan null.
-            // Aturan emas: JANGAN telan error tanpa log (pelajaran bug bisu 2-3 bulan)
+            // EQ tidak tersedia di perangkat ini — release native handle agar tidak bocor
+            try {
+                createdEq?.release()
+            } catch (_: Exception) {}
             Log.w(TAG, "attachToSession gagal — EQ tidak tersedia di session $sessionId", e)
             equalizer = null
         }
@@ -138,7 +146,11 @@ class EqualizerManager @Inject constructor(
 
     fun setEnabled(enabled: Boolean) {
         _isEnabled.value = enabled
-        equalizer?.enabled = enabled
+        try {
+            equalizer?.enabled = enabled
+        } catch (e: Exception) {
+            Log.w(TAG, "setEnabled($enabled) gagal", e)
+        }
         prefs.edit { putBoolean(KEY_ENABLED, enabled) }
         if (enabled) ensureAttached()
     }
@@ -160,6 +172,7 @@ class EqualizerManager @Inject constructor(
         }
 
         _activePreset.value = null  // custom — tidak ada preset
+        prefs.edit { remove(KEY_PRESET) }
         saveLevels(current)
     }
 
@@ -206,7 +219,11 @@ class EqualizerManager @Inject constructor(
                 Log.w(TAG, "applyCurrentLevels: setBandLevel($band) gagal", e)
             }
         }
-        equalizer?.enabled = _isEnabled.value
+        try {
+            equalizer?.enabled = _isEnabled.value
+        } catch (e: Exception) {
+            Log.w(TAG, "applyCurrentLevels: setEnabled gagal", e)
+        }
     }
 
     private fun loadSavedLevels(): List<Int> {

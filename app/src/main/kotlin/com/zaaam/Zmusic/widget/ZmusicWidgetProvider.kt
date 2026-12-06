@@ -45,8 +45,8 @@ class ZmusicWidgetProvider : AppWidgetProvider() {
         super.onReceive(context, intent)
 
         if (intent.action == MusicService.ACTION_UPDATE_WIDGET) {
-            val title     = intent.getStringExtra(MusicService.EXTRA_SONG_TITLE)  ?: "Tidak ada lagu"
-            val artist    = intent.getStringExtra(MusicService.EXTRA_SONG_ARTIST) ?: "Tap playlist di bawah"
+            val title     = intent.getStringExtra(MusicService.EXTRA_SONG_TITLE)?.ifBlank { null } ?: "Tidak ada lagu"
+            val artist    = intent.getStringExtra(MusicService.EXTRA_SONG_ARTIST)?.ifBlank { null } ?: "Tap playlist di bawah"
             val isPlaying = intent.getBooleanExtra(MusicService.EXTRA_IS_PLAYING, false)
 
             val manager = AppWidgetManager.getInstance(context)
@@ -77,16 +77,17 @@ class ZmusicWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        for (widgetId in appWidgetIds) {
-            // goAsync() biar onUpdate bisa await coroutine tanpa ANR
-            val pending = goAsync()
-            CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
-                try {
-                    val playlists = loadPlaylists(context)
+        if (appWidgetIds.isEmpty()) return
+        // goAsync() hanya boleh dipanggil SEKALI per onUpdate()
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
+            try {
+                val playlists = loadPlaylists(context)
+                for (widgetId in appWidgetIds) {
                     updateWidget(context, appWidgetManager, widgetId, playlists)
-                } finally {
-                    pending.finish()
                 }
+            } finally {
+                pending.finish()
             }
         }
     }

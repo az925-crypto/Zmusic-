@@ -8,6 +8,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.Calendar
 import javax.inject.Inject
@@ -50,6 +52,7 @@ class DailyMixGenerator @Inject constructor(
     // FIX: Cache hasil generate() dalam memori dengan key = tanggal hari ini
     // (format "YYYY-MM-DD"). Cache otomatis invalid saat hari berganti karena
     // key-nya berbeda. Tidak perlu timer atau manual invalidation.
+    private val cacheMutex = Mutex()
     private var cachedDate: String = ""
     private var cachedMix: DailyMix? = null
 
@@ -65,14 +68,11 @@ class DailyMixGenerator @Inject constructor(
      * Cache otomatis invalid saat hari berganti (key berbeda).
      */
     suspend fun generate(): DailyMix = withContext(Dispatchers.IO) {
-        // FIX POTENSI #4: Return cache kalau masih hari yang sama.
-        // Tanpa ini, generate() membuat 3 network request paralel setiap kali
-        // HomeScreen recompose atau user navigasi kembali → boros bandwidth,
-        // lambat, dan rentan rate limiting YouTube.
-        val today = todayKey()
-        cachedMix?.let { if (cachedDate == today) return@withContext it }
+        cacheMutex.withLock {
+            val today = todayKey()
+            cachedMix?.let { if (cachedDate == today) return@withLock it }
 
-        val result = try {
+            val result = try {
             coroutineScope {
                 // 1. Ambil mood pattern terbaru
                 val recentPattern = repository.getRecentMoodPattern(30)
@@ -175,12 +175,13 @@ class DailyMixGenerator @Inject constructor(
             DailyMix(emptyList(), null, "Daily Mix", "Tidak tersedia")
         }
 
-        // Simpan ke cache hanya jika berhasil dapat lagu (bukan empty fallback)
-        if (result.songs.isNotEmpty()) {
-            cachedDate = today
-            cachedMix = result
+            // Simpan ke cache hanya jika berhasil dapat lagu (bukan empty fallback)
+            if (result.songs.isNotEmpty()) {
+                cachedDate = today
+                cachedMix = result
+            }
+            result
         }
-        result
     }
 
     private fun smartShuffle(songs: List<Song>, moodCache: Map<String, String>): List<Song> {

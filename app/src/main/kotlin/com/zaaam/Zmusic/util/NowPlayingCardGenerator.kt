@@ -1,5 +1,6 @@
 package com.zaaam.Zmusic.util
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -53,7 +54,11 @@ object NowPlayingCardGenerator {
         // Di HP low-RAM, alokasi bisa gagal — jangan crash, cukup batal share + log.
         try {
             val bitmap = generateCard(context, title, artist, thumbnailUrl)
-            val file = saveBitmapToCache(context, bitmap)
+            val file = try {
+                withContext(Dispatchers.IO) { saveBitmapToCache(context, bitmap) }
+            } finally {
+                if (!bitmap.isRecycled) bitmap.recycle()
+            }
             val uri  = getUriForFile(context, file)
             launchShareIntent(context, uri)
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -106,6 +111,9 @@ object NowPlayingCardGenerator {
             }
             artCanvas.clipPath(clipPath)
             artCanvas.drawBitmap(scaledArt, artLeft, artTop, artPaint)
+            if (scaledArt !== albumBitmap && !scaledArt.isRecycled) {
+                scaledArt.recycle()
+            }
 
             // Reset clip
             val newCanvas = Canvas(bitmap)
@@ -239,10 +247,11 @@ object NowPlayingCardGenerator {
         val intent = Intent(Intent.ACTION_SEND).apply {
             type  = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newRawUri(null, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(Intent.createChooser(intent, "Bagikan ke").apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         })
     }
 }

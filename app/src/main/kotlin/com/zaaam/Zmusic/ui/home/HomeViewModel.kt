@@ -6,9 +6,12 @@ import androidx.lifecycle.viewModelScope
 import com.zaaam.Zmusic.data.MusicRepository
 import com.zaaam.Zmusic.model.Song
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import javax.inject.Inject
@@ -61,32 +64,37 @@ class HomeViewModel @Inject constructor(
     )
     private var queryIndex = 0
     private var isLoadingMore = false
+    private var discoveryJob: Job? = null
+    private var latestRecentSongs: List<Song> = emptyList()
 
     // Simpan semua ID yang sudah diload untuk deduplikasi
     private val loadedIds = mutableSetOf<String>()
 
     init {
-        loadDiscovery()
         observeRecentSongs()
+        loadDiscovery()
     }
 
     // FIX #1: Observe riwayat NYATA dari database play_history,
-    // bukan fake slice dari discovery result.
+    // simpan ke latestRecentSongs agar tidak hilang saat state masih Loading atau di-refresh.
     private fun observeRecentSongs() {
         viewModelScope.launch {
             repository.getRecentSongs(6).collect { recentFromDb ->
-                val currentState = _state.value
-                if (currentState is HomeState.Success) {
-                    _state.value = HomeState.Success(
-                        currentState.content.copy(recentSongs = recentFromDb)
-                    )
+                latestRecentSongs = recentFromDb
+                _state.update { currentState ->
+                    if (currentState is HomeState.Success) {
+                        HomeState.Success(currentState.content.copy(recentSongs = recentFromDb))
+                    } else {
+                        currentState
+                    }
                 }
             }
         }
     }
 
     fun loadDiscovery() {
-        viewModelScope.launch {
+        discoveryJob?.cancel()
+        discoveryJob = viewModelScope.launch {
             _state.value = HomeState.Loading
             queryIndex = 0
             loadedIds.clear()
@@ -97,21 +105,20 @@ class HomeViewModel @Inject constructor(
                 } else {
                     loadedIds.addAll(songs.map { it.id })
 
-                    // FIX #4: featuredSongs dan trendingSongs TIDAK overlap lagi.
-                    // Featured ambil 6 pertama, Trending ambil 8 SETELAHNYA (drop 6).
-                    // FIX #1: recentSongs = emptyList(), diisi dari observeRecentSongs() via DB.
                     val content = HomeContent(
                         greeting      = getGreeting(),
                         heroSong      = songs.firstOrNull(),
                         featuredSongs = songs.take(6),
                         trendingSongs = songs.drop(6).take(8),
-                        recentSongs   = emptyList(),
+                        recentSongs   = latestRecentSongs,
                         allSongs      = songs,
                         isLoadingMore = false,
                         hasMore       = true
                     )
                     _state.value = HomeState.Success(content)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 val detail = e.message?.take(100) ?: "Unknown error"
                 _state.value = HomeState.Error("Gagal memuat: $detail")
@@ -157,25 +164,29 @@ class HomeViewModel @Inject constructor(
                 }
 
                 loadedIds.addAll(newSongs.map { it.id })
-
-                val updatedAll = content.allSongs + newSongs
                 val hasMore = queryIndex < moreQueries.size
 
-                _state.value = HomeState.Success(
-                    content.copy(
-                        allSongs      = updatedAll,
-                        isLoadingMore = false,
-                        hasMore       = hasMore
-                    )
-                )
-            } catch (e: kotlinx.coroutines.CancellationException) {
+                _state.update { state ->
+                    if (state is HomeState.Success) {
+                        HomeState.Success(
+                            state.content.copy(
+                                allSongs      = state.content.allSongs + newSongs,
+                                isLoadingMore = false,
+                                hasMore       = hasMore
+                            )
+                        )
+                    } else state
+                }
+            } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // Gagal load more — tetap tampilkan yang sudah ada, tapi tinggalkan jejak
                 Log.w("ZmusicHomeVM", "loadMore gagal — hasil sebelumnya dipertahankan", e)
-                _state.value = HomeState.Success(
-                    content.copy(isLoadingMore = false)
-                )
+                _state.update { state ->
+                    if (state is HomeState.Success) {
+                        HomeState.Success(state.content.copy(isLoadingMore = false))
+                    } else state
+                }
             } finally {
                 isLoadingMore = false
             }

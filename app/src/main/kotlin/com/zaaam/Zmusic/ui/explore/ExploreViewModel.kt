@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.zaaam.Zmusic.data.MusicRepository
 import com.zaaam.Zmusic.model.Song
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -68,15 +69,19 @@ class ExploreViewModel @Inject constructor(
     //   (10 genre selesai dalam ~4 batch), tapi tidak membanjiri server.
     // ══════════════════════════════════════════════════════════════════════════
     private val fetchSemaphore = Semaphore(3)
+    private val genreJobs = mutableListOf<Job>()
 
     init { loadAllGenres() }
 
     fun loadAllGenres() {
+        genreJobs.forEach { it.cancel() }
+        genreJobs.clear()
+
         val genres = defaultGenres()
         _state.value = ExploreState(genres = genres, isInitialLoad = true)
 
         genres.forEachIndexed { index, genre ->
-            viewModelScope.launch {
+            val job = viewModelScope.launch {
                 fetchSemaphore.withPermit {
                     try {
                         val songs = repository.searchByGenre(genre.queries)
@@ -89,6 +94,7 @@ class ExploreViewModel @Inject constructor(
                     }
                 }
             }
+            genreJobs.add(job)
         }
     }
 

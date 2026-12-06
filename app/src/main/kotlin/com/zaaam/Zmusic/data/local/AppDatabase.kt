@@ -18,7 +18,7 @@ import com.zaaam.Zmusic.model.entity.SongEntity
         PlayHistoryEntity::class,
         SearchHistoryEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -65,8 +65,22 @@ abstract class AppDatabase : RoomDatabase() {
                 // Index untuk play_history — mempercepat semua query WHERE/GROUP BY songId
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_play_history_songId ON play_history(songId)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_play_history_playedAt ON play_history(playedAt)")
+                // Deduplikasi baris search_history lama sebelum buat UNIQUE INDEX agar tidak crash
+                db.execSQL(
+                    """DELETE FROM search_history
+                       WHERE id NOT IN (SELECT MAX(id) FROM search_history GROUP BY query)"""
+                )
                 // Unique index untuk search_history — memungkinkan ON CONFLICT di upsert
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_search_history_query ON search_history(query)")
+                // Pastikan index playlist_songs(songId) ikut terbuat sesuai entity
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_playlist_songs_songId ON playlist_songs(songId)")
+            }
+        }
+
+        // FIX: Pastikan user yang sudah di v6 juga punya index_playlist_songs_songId
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_playlist_songs_songId ON playlist_songs(songId)")
             }
         }
     }

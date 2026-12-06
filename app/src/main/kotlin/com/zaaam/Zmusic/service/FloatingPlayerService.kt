@@ -10,6 +10,7 @@ import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
+import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -21,13 +22,13 @@ import android.widget.ImageView
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import coil.imageLoader
 import coil.request.ImageRequest
 import com.google.common.util.concurrent.ListenableFuture
-import com.google.common.util.concurrent.MoreExecutors
 import com.zaaam.Zmusic.R
 import com.zaaam.Zmusic.util.QueueManager
 import dagger.hilt.android.AndroidEntryPoint
@@ -56,6 +57,9 @@ class FloatingPlayerService : Service() {
     // mencegah memory leak jika service di-destroy sebelum future selesai.
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
+    private var playerListener: Player.Listener? = null
+    private var isServiceDestroyed = false
+    private var isUserSeeking = false
     private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var progressJob: Job? = null
 
@@ -99,6 +103,13 @@ class FloatingPlayerService : Service() {
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
 
+        if (!Settings.canDrawOverlays(this)) {
+            Log.w(TAG, "Izin SYSTEM_ALERT_WINDOW tidak aktif — hentikan FloatingPlayerService")
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
+
         connectToMediaSession()
         observeQueue()
     }
@@ -140,19 +151,27 @@ class FloatingPlayerService : Service() {
             controllerFuture = future
 
             future.addListener({
+                if (isServiceDestroyed) {
+                    MediaController.releaseFuture(future)
+                    return@addListener
+                }
                 try {
-                    controller = future.get()
-                    controller?.addListener(object : Player.Listener {
+                    val ctrl = future.get()
+                    controller = ctrl
+                    val listener = object : Player.Listener {
                         override fun onIsPlayingChanged(isPlaying: Boolean) {
                             updatePlayPauseButton(isPlaying)
                         }
                         override fun onPlaybackStateChanged(state: Int) {
                             if (state == Player.STATE_ENDED) updatePlayPauseButton(false)
                         }
-                    })
+                    }
+                    playerListener = listener
+                    ctrl.addListener(listener)
+                    updatePlayPauseButton(ctrl.isPlaying)
                     startProgressUpdater()
                 } catch (e: Exception) { Log.w(TAG, "connectToMediaSession: gagal inisialisasi controller", e) }
-            }, MoreExecutors.directExecutor())
+            }, ContextCompat.getMainExecutor(this))
         } catch (e: Exception) { Log.w(TAG, "connectToMediaSession: exception", e) }
     }
 
@@ -184,19 +203,18 @@ class FloatingPlayerService : Service() {
         if (bubbleView != null) return
 
         val view = LayoutInflater.from(this).inflate(R.layout.layout_floating_bubble, null)
-        bubbleView = view
 
         var lastX = 0
         var lastY = 0
         var isDragging = false
 
-        view.setOnTouchListener { v, event ->
+        view.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     lastX = event.rawX.toInt()
                     lastY = event.rawY.toInt()
                     isDragging = false
-                    false
+                    true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX.toInt() - lastX
@@ -224,12 +242,17 @@ class FloatingPlayerService : Service() {
 
         try {
             windowManager.addView(view, bubbleParams)
+            bubbleView = view
         } catch (e: Exception) {
-            // Biasanya izin SYSTEM_ALERT_WINDOW dicabut — bubble tidak muncul
+            // Biasanya izin SYSTEM_ALERT_WINDOW dicabut — hentikan service agar tidak jadi zombie
             Log.e(TAG, "addView bubble gagal — cek izin overlay", e)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
         }
 
         updateSongInfo()
+        updatePlayPauseButton(controller?.isPlaying ?: false)
     }
 
     @SuppressLint("InflateParams")
@@ -237,7 +260,6 @@ class FloatingPlayerService : Service() {
         if (playerView != null) return
 
         val view = LayoutInflater.from(this).inflate(R.layout.layout_floating_player, null)
-        playerView = view
 
         val btnClose = view.findViewById<ImageButton>(R.id.btnClose)
         val btnPlayPause = view.findViewById<ImageButton>(R.id.btnPlayPause)
@@ -266,22 +288,27 @@ class FloatingPlayerService : Service() {
         }
 
         seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar, progress: Int, fromUser: Boolean) {
-                if (fromUser) {
-                    val ctrl = controller ?: return
-                    val duration = ctrl.duration
-                    if (duration > 0) ctrl.seekTo((progress / 100f * duration).toLong())
-                }
+            override fun onProgressChanged(sb: SeekBar, progress: Int, fromUser: Boolean) {}
+            override fun onStartTrackingTouch(sb: SeekBar) {
+                isUserSeeking = true
             }
-            override fun onStartTrackingTouch(sb: SeekBar) {}
-            override fun onStopTrackingTouch(sb: SeekBar) {}
+            override fun onStopTrackingTouch(sb: SeekBar) {
+                isUserSeeking = false
+                val ctrl = controller ?: return
+                val duration = ctrl.duration
+                if (duration > 0) ctrl.seekTo((sb.progress / 100f * duration).toLong())
+            }
         })
 
         try {
             windowManager.addView(view, playerParams)
+            playerView = view
         } catch (e: Exception) {
-            // Biasanya izin SYSTEM_ALERT_WINDOW dicabut — mini player tidak muncul
+            // Biasanya izin SYSTEM_ALERT_WINDOW dicabut — hentikan service agar tidak jadi zombie
             Log.e(TAG, "addView floating player gagal — cek izin overlay", e)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
         }
 
         updateSongInfo()
@@ -308,8 +335,7 @@ class FloatingPlayerService : Service() {
     }
 
     private fun updatePlayPauseButton(isPlaying: Boolean) {
-        val btn = playerView?.findViewById<ImageButton>(R.id.btnPlayPause) ?: return
-        btn.setImageResource(
+        playerView?.findViewById<ImageButton>(R.id.btnPlayPause)?.setImageResource(
             if (isPlaying) android.R.drawable.ic_media_pause
             else android.R.drawable.ic_media_play
         )
@@ -329,6 +355,7 @@ class FloatingPlayerService : Service() {
                     delay(1500)
                     continue
                 }
+                if (isUserSeeking) continue
                 val ctrl = controller ?: continue
                 val duration = ctrl.duration
                 val position = ctrl.currentPosition
@@ -387,9 +414,12 @@ class FloatingPlayerService : Service() {
     }
 
     override fun onDestroy() {
+        isServiceDestroyed = true
         removeAllViews()
         progressJob?.cancel()
         serviceScope.cancel()
+        playerListener?.let { controller?.removeListener(it) }
+        playerListener = null
         // FIX TAMBAHAN: Release future agar tidak terjadi leak
         // jika service di-destroy sebelum future selesai.
         controllerFuture?.let { MediaController.releaseFuture(it) }

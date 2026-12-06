@@ -6,6 +6,7 @@ import com.zaaam.Zmusic.data.MusicRepository
 import com.zaaam.Zmusic.model.Song
 import com.zaaam.Zmusic.model.entity.SearchHistoryEntity
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -51,11 +52,12 @@ class SearchViewModel @Inject constructor(
             return
         }
 
+        _query.value = query
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
             _state.value = SearchState.Loading
             try {
-                val results = repository.search(query)
+                val results = repository.search(query).distinctBy { it.id }
                 _state.value = if (results.isEmpty()) SearchState.Empty
                                else SearchState.Success(results)
 
@@ -63,6 +65,8 @@ class SearchViewModel @Inject constructor(
                 if (results.isNotEmpty()) {
                     repository.saveSearchQuery(query)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _state.value = SearchState.Error("Gagal mencari lagu")
             }

@@ -8,10 +8,13 @@ import com.zaaam.Zmusic.model.entity.toEntity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -80,14 +83,24 @@ class AudioDownloadManager @Inject constructor(
         return getStorageUsedBytes() + estimatedBytes > limitBytes
     }
 
-    // FIX #13: Cancel-safe download — cleanup partial file saat CancellationException
+    // FIX #13: Cancel-safe + atomic download — tulis ke .tmp dulu, cek ukuran, lalu rename
     suspend fun download(
         song: Song,
         getStreamUrl: suspend (String) -> String
     ) = withContext(Dispatchers.IO) {
 
-        val current = getState(song.id)
-        if (current is DownloadState.Downloading) return@withContext
+        // Klaim status Downloading secara atomik agar tidak terjadi race download ganda
+        var alreadyDownloading = false
+        _states.update { currentMap ->
+            if (currentMap[song.id] is DownloadState.Downloading) {
+                alreadyDownloading = true
+                currentMap
+            } else {
+                alreadyDownloading = false
+                currentMap.toMutableMap().apply { put(song.id, DownloadState.Downloading(0f)) }
+            }
+        }
+        if (alreadyDownloading) return@withContext
 
         if (isDownloaded(song.id)) {
             songDao.insertOrIgnore(song.toEntity())
@@ -106,53 +119,58 @@ class AudioDownloadManager @Inject constructor(
             return@withContext
         }
 
-        setState(song.id, DownloadState.Downloading(0f))
-
         val file = getFile(song.id)
+        val tmpFile = File(context.filesDir, "audio_${song.id}.m4a.tmp")
         try {
             val streamUrl = getStreamUrl(song.id)
             val request = Request.Builder().url(streamUrl).build()
+            val call = client.newCall(request)
+            val cancelHandle = currentCoroutineContext().job.invokeOnCompletion { cause ->
+                if (cause != null) call.cancel()
+            }
 
-            // ══════════════════════════════════════════════════════════════
-            // FIX #19: response.use {} memastikan response body SELALU
-            // ditutup, bahkan jika contentLength() atau byteStream() throw.
-            //
-            // MASALAH LAMA:
-            //   response.body?.contentLength() bisa throw sebelum
-            //   byteStream().use{} → response body TIDAK di-close →
-            //   connection LEAK di OkHttp connection pool → pool penuh →
-            //   request berikutnya timeout.
-            //
-            // response.use {} = try-finally yang close response di finally.
-            // ══════════════════════════════════════════════════════════════
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    setState(song.id, DownloadState.Error("Gagal download: ${response.code}"))
-                    return@withContext
-                }
+            var totalBytes = -1L
+            var totalRead = 0L
+            try {
+                call.execute().use { response ->
+                    if (!response.isSuccessful) {
+                        setState(song.id, DownloadState.Error("Gagal download: ${response.code}"))
+                        return@withContext
+                    }
 
-                val totalBytes = response.body?.contentLength() ?: -1L
+                    totalBytes = response.body?.contentLength() ?: -1L
 
-                response.body?.byteStream()?.use { input ->
-                    file.outputStream().use { output ->
-                        val buffer = ByteArray(8192)
-                        var bytesRead: Int
-                        var totalRead = 0L
+                    response.body?.byteStream()?.use { input ->
+                        tmpFile.outputStream().use { output ->
+                            val buffer = ByteArray(8192)
+                            var bytesRead: Int
 
-                        while (input.read(buffer).also { bytesRead = it } != -1) {
-                            output.write(buffer, 0, bytesRead)
-                            totalRead += bytesRead
-                            if (totalBytes > 0) {
-                                val progress = (totalRead.toFloat() / totalBytes).coerceIn(0f, 1f)
-                                setState(song.id, DownloadState.Downloading(progress))
+                            while (input.read(buffer).also { bytesRead = it } != -1) {
+                                currentCoroutineContext().ensureActive()
+                                output.write(buffer, 0, bytesRead)
+                                totalRead += bytesRead
+                                if (totalBytes > 0) {
+                                    val progress = (totalRead.toFloat() / totalBytes).coerceIn(0f, 1f)
+                                    setState(song.id, DownloadState.Downloading(progress))
+                                }
                             }
                         }
                     }
                 }
+            } finally {
+                cancelHandle.dispose()
             }
 
-            if (!file.exists() || file.length() == 0L) {
-                setState(song.id, DownloadState.Error("File kosong setelah download"))
+            if (!tmpFile.exists() || tmpFile.length() == 0L || (totalBytes > 0L && totalRead < totalBytes)) {
+                tmpFile.delete()
+                setState(song.id, DownloadState.Error("Download tidak lengkap, coba lagi"))
+                return@withContext
+            }
+
+            if (file.exists()) file.delete()
+            if (!tmpFile.renameTo(file)) {
+                tmpFile.delete()
+                setState(song.id, DownloadState.Error("Gagal menyimpan file audio"))
                 return@withContext
             }
 
@@ -162,11 +180,11 @@ class AudioDownloadManager @Inject constructor(
 
         } catch (e: CancellationException) {
             // FIX #13: Cleanup partial file saat coroutine di-cancel
-            if (file.exists()) file.delete()
+            if (tmpFile.exists()) tmpFile.delete()
             setState(song.id, DownloadState.Idle)
             throw e
         } catch (e: Exception) {
-            if (file.exists()) file.delete()
+            if (tmpFile.exists()) tmpFile.delete()
             setState(song.id, DownloadState.Error("Download gagal: ${e.message}"))
         }
     }

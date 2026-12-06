@@ -12,6 +12,7 @@ import com.zaaam.Zmusic.model.entity.PlaylistEntity
 import com.zaaam.Zmusic.model.entity.toSong
 import com.zaaam.Zmusic.util.AudioDownloadManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -53,21 +55,33 @@ class LibraryViewModel @Inject constructor(
         if (name.isBlank()) return
         viewModelScope.launch {
             try { repository.createPlaylist(name.trim()) }
-            catch (e: Exception) { _error.value = "Gagal membuat playlist: ${e.message}" }
+            catch (e: Exception) {
+                val msg = "Gagal membuat playlist: ${e.message}"
+                _error.value = msg
+                _toastMessage.emit(msg)
+            }
         }
     }
 
     fun deletePlaylist(playlistId: Long) {
         viewModelScope.launch {
             try { repository.deletePlaylist(playlistId) }
-            catch (e: Exception) { _error.value = "Gagal menghapus playlist: ${e.message}" }
+            catch (e: Exception) {
+                val msg = "Gagal menghapus playlist: ${e.message}"
+                _error.value = msg
+                _toastMessage.emit(msg)
+            }
         }
     }
 
     fun addSongToPlaylist(playlistId: Long, song: Song) {
         viewModelScope.launch {
             try { repository.addToPlaylist(playlistId, song) }
-            catch (e: Exception) { _error.value = "Gagal menambah lagu: ${e.message}" }
+            catch (e: Exception) {
+                val msg = "Gagal menambah lagu: ${e.message}"
+                _error.value = msg
+                _toastMessage.emit(msg)
+            }
         }
     }
 
@@ -76,7 +90,11 @@ class LibraryViewModel @Inject constructor(
             try {
                 downloadManager.deleteDownload(song.id)
                 repository.clearLocalPath(song.id)
-            } catch (e: Exception) { _error.value = "Gagal menghapus download: ${e.message}" }
+            } catch (e: Exception) {
+                val msg = "Gagal menghapus download: ${e.message}"
+                _error.value = msg
+                _toastMessage.emit(msg)
+            }
         }
     }
 
@@ -87,6 +105,7 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val data  = repository.getPlaylistWithSongs(playlistId).first()
+                    ?: run { _toastMessage.emit("Playlist tidak ditemukan"); return@launch }
                 val songs = data.songs.map { it.toSong() }
                 val name  = data.playlist.name
 
@@ -107,10 +126,11 @@ class LibraryViewModel @Inject constructor(
                     })
                 }
 
-                val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
-                val fileName  = "${name.replace(Regex("[^A-Za-z0-9_\\-]"), "_")}.json"
-                val file      = File(exportDir, fileName)
-                file.writeText(json.toString(2))
+                val file = withContext(Dispatchers.IO) {
+                    val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+                    val fileName  = "${name.replace(Regex("[^A-Za-z0-9_\\-]"), "_")}.json"
+                    File(exportDir, fileName).also { it.writeText(json.toString(2)) }
+                }
 
                 val uri = FileProvider.getUriForFile(
                     context, "${context.packageName}.fileprovider", file
@@ -132,9 +152,11 @@ class LibraryViewModel @Inject constructor(
     fun importPlaylist(context: Context, uri: Uri) {
         viewModelScope.launch {
             try {
-                val jsonStr = context.contentResolver
-                    .openInputStream(uri)?.bufferedReader()?.readText()
-                    ?: run { _toastMessage.emit("Gagal membaca file"); return@launch }
+                val jsonStr = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        stream.bufferedReader().readText()
+                    }
+                } ?: run { _toastMessage.emit("Gagal membaca file"); return@launch }
 
                 val jsonObj      = JSONObject(jsonStr)
                 val playlistName = jsonObj.optString("playlistName", "Imported Playlist")

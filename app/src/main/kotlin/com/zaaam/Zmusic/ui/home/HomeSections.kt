@@ -118,11 +118,11 @@ internal fun HomeContentLayout(
     var showWarning by rememberSaveable { mutableStateOf(true) }
     val listState = rememberLazyListState()
 
-    val shouldLoadMore by remember {
+    val shouldLoadMore by remember(content.isLoadingMore, content.hasMore) {
         derivedStateOf {
-            val lastVisibleIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             val totalItems = listState.layoutInfo.totalItemsCount
-            lastVisibleIndex >= totalItems - 4 && !content.isLoadingMore && content.hasMore
+            val lastVisibleIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            totalItems > 0 && lastVisibleIndex >= totalItems - 4 && !content.isLoadingMore && content.hasMore
         }
     }
 
@@ -544,7 +544,8 @@ internal fun HomeContentLayout(
                     title = song.title,
                     subtitle = "${song.artist} · ${song.duration.toTimeString()}",
                     artUrl = song.thumbnailUrl,
-                    onClick = { onSongClick(song, content.allSongs) }
+                    onClick = { onSongClick(song, content.allSongs) },
+                    onLongClick = { onSongLongClick(song) }
                 )
             }
         }

@@ -313,7 +313,7 @@ internal fun LyricsSection(
                         val listState   = rememberLazyListState()
 
                         LaunchedEffect(activeIndex) {
-                            if (activeIndex > 0) listState.animateScrollToItem(
+                            listState.animateScrollToItem(
                                 (activeIndex - 1).coerceAtLeast(0)
                             )
                         }

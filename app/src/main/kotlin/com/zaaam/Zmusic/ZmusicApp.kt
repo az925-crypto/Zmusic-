@@ -22,6 +22,7 @@ class ZmusicApp : Application() {
     @Inject lateinit var poTokenProvider: ZmusicPoTokenProvider
 
     // Flag agar bisa di-retry dari luar (misal HomeViewModel) kalau init gagal
+    @Volatile
     var isNewPipeReady = false
         private set
 
@@ -62,6 +63,7 @@ class ZmusicApp : Application() {
         )
     }
 
+    @Synchronized
     fun initNewPipe() {
         if (isNewPipeReady) return
         try {

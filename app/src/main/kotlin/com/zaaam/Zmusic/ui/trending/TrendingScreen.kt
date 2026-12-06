@@ -2,6 +2,7 @@ package com.zaaam.Zmusic.ui.trending
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -180,6 +181,7 @@ fun TrendingScreen(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun TrendingSongItem(
     rank: Int,
@@ -190,7 +192,7 @@ private fun TrendingSongItem(
     GlassCard(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = RoundedCornerShape(14.dp),
         borderColor = if (rank <= 3) Color(0xFFFFD700).copy(alpha = 0.12f) 
                       else Color.White.copy(alpha = 0.08f)

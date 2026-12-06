@@ -1,0 +1,78 @@
+name: Build & Screenshot Zmusic
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-and-screenshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Hapus override khusus Termux
+        run: |
+          sed -i '/aapt2FromMavenOverride/d' gradle.properties
+          sed -i '/org.gradle.java.home/d' gradle.properties
+
+      - name: Build debug APK
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Aktifkan KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Jalankan emulator & ambil screenshot
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            mkdir -p screenshots
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell pm grant com.zaaam.Zmusic android.permission.POST_NOTIFICATIONS || true
+            adb shell am start -n com.zaaam.Zmusic/.ui.MainActivity
+            sleep 8
+            adb exec-out screencap -p > screenshots/01_home.png
+            # Tap tab Search (posisi ~30% lebar, ~93% tinggi)
+            adb shell input tap 324 2220
+            sleep 3
+            adb exec-out screencap -p > screenshots/02_search.png
+            # Tap tab Library (~50% lebar)
+            adb shell input tap 540 2220
+            sleep 3
+            adb exec-out screencap -p > screenshots/03_library.png
+            # Tap tab Stats (~70% lebar)
+            adb shell input tap 756 2220
+            sleep 3
+            adb exec-out screencap -p > screenshots/04_stats.png
+            # Tap tab Mood (~88% lebar)
+            adb shell input tap 950 2220
+            sleep 3
+            adb exec-out screencap -p > screenshots/05_mood.png
+            # Cek apakah ada crash fatal di logcat
+            adb logcat -d -s AndroidRuntime:E > screenshots/crash_log.txt || true
+            ls -lh screenshots/
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: zmusic-screenshots
+          path: screenshots/
+          retention-days: 14

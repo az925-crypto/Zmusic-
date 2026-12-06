@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.zaaam.Zmusic.data.MusicRepository
 import com.zaaam.Zmusic.model.Song
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,18 +31,23 @@ class ArtistViewModel @Inject constructor(
     private val _artistName = MutableStateFlow("")
     val artistName: StateFlow<String> = _artistName.asStateFlow()
 
+    private var loadJob: Job? = null
+
     fun loadArtist(artistName: String) {
-        if (_state.value is ArtistScreenState.Loading) return
+        if (_artistName.value == artistName && _state.value is ArtistScreenState.Loading) return
+        loadJob?.cancel()
         _artistName.value = artistName
         _state.value = ArtistScreenState.Loading
 
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             try {
                 val songs = repository.searchByArtist(artistName)
                 _state.value = if (songs.isNotEmpty())
                     ArtistScreenState.Success(songs)
                 else
                     ArtistScreenState.Error("Tidak ada lagu ditemukan untuk \"$artistName\"")
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _state.value = ArtistScreenState.Error(
                     "Gagal memuat lagu: ${e.message ?: "Coba lagi"}"

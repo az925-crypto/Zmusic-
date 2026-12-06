@@ -2,6 +2,7 @@ package com.zaaam.Zmusic.ui.recent
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -204,8 +205,9 @@ fun RecentlyPlayedScreen(
                     }
 
                     // ── Song list ──
-                    itemsIndexed(results, key = { _, r -> r.songId }) { index, result ->
-                        val song = songs.getOrNull(index)
+                    val songsById = songs.associateBy { it.id }
+                    itemsIndexed(results, key = { _, r -> r.songId }) { _, result ->
+                        val song = songsById[result.songId]
                         if (song != null) {
                             RecentSongItem(
                                 result = result,
@@ -222,6 +224,7 @@ fun RecentlyPlayedScreen(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun RecentSongItem(
     result: RecentSongResult,
@@ -231,7 +234,9 @@ private fun RecentSongItem(
     onDelete: () -> Unit
 ) {
     GlassCard(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = RoundedCornerShape(14.dp),
         borderColor = Color.White.copy(alpha = 0.08f)
     ) {

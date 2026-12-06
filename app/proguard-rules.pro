@@ -95,3 +95,11 @@
 # ── Haze (Liquid Glass blur) ────────────────────────────────────────────────
 -keep class dev.chrisbanes.haze.** { *; }
 -dontwarn dev.chrisbanes.haze.**
+
+# ── PoToken WebView JS Bridge ─────────────────────────────────────────────────
+# Tanpa ini, R8 menghapus/obfuscate method @JavascriptInterface di build release
+# sehingga po_token.html gagal memanggil AndroidBridge.onInitResult/onPoTokenResult.
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keep class com.zaaam.Zmusic.data.potoken.PoTokenWebView$AndroidBridge { *; }

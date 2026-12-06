@@ -398,8 +398,16 @@ internal fun QueueSheetContent(
                 .height(480.dp),
             contentPadding = PaddingValues(vertical = 8.dp)
         ) {
-            itemsIndexed(queue, key = { _, song -> song.id }) { index, queueSong ->
+            itemsIndexed(
+                queue,
+                key = { idx, song ->
+                    val occ = queue.subList(0, idx).count { it.id == song.id }
+                    "${song.id}_$occ"
+                }
+            ) { index, queueSong ->
                 val isCurrentSong = index == currentIndex
+                val currentIdxState = androidx.compose.runtime.rememberUpdatedState(index)
+                val queueSizeState = androidx.compose.runtime.rememberUpdatedState(queue.size)
 
                 Row(
                     modifier = Modifier
@@ -427,18 +435,20 @@ internal fun QueueSheetContent(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                                 modifier = Modifier
                                     .size(20.dp)
-                                    .pointerInput(index, queue.size) {
+                                    .pointerInput(Unit) {
                                         detectVerticalDragGestures(
                                             onDragStart = { dragAccum[0] = 0f },
                                             onVerticalDrag = { change, delta ->
                                                 change.consume()
                                                 dragAccum[0] += delta
-                                                if (dragAccum[0] > rowHeightPx && index < queue.size - 1) {
-                                                    onMove(index, index + 1)
+                                                val idx = currentIdxState.value
+                                                val size = queueSizeState.value
+                                                if (dragAccum[0] > rowHeightPx && idx < size - 1) {
+                                                    onMove(idx, idx + 1)
                                                     dragAccum[0] = 0f
                                                 }
-                                                if (dragAccum[0] < -rowHeightPx && index > 0) {
-                                                    onMove(index, index - 1)
+                                                if (dragAccum[0] < -rowHeightPx && idx > 0) {
+                                                    onMove(idx, idx - 1)
                                                     dragAccum[0] = 0f
                                                 }
                                             }

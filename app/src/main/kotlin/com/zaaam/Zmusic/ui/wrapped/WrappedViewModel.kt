@@ -3,12 +3,13 @@ package com.zaaam.Zmusic.ui.wrapped
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.zaaam.Zmusic.data.MilestoneRepository
 import com.zaaam.Zmusic.data.MusicRepository
-import com.zaaam.Zmusic.model.Song
 import com.zaaam.Zmusic.model.entity.MoodStatResult
 import com.zaaam.Zmusic.model.entity.TopArtistResult
 import com.zaaam.Zmusic.model.entity.TopSongResult
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,7 +38,8 @@ sealed class WrappedState {
 
 @HiltViewModel
 class WrappedViewModel @Inject constructor(
-    private val repository: MusicRepository
+    private val repository: MusicRepository,
+    private val milestoneRepository: MilestoneRepository
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<WrappedState>(WrappedState.Loading)
@@ -47,12 +49,15 @@ class WrappedViewModel @Inject constructor(
     private val _mode = MutableStateFlow("monthly")
     val mode: StateFlow<String> = _mode.asStateFlow()
 
+    private var loadJob: Job? = null
+
     init { load("monthly") }
 
     fun load(mode: String) {
+        loadJob?.cancel()
         _mode.value = mode
         _state.value = WrappedState.Loading
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             try {
                 val cal = Calendar.getInstance()
                 val year = cal.get(Calendar.YEAR)
@@ -123,6 +128,10 @@ class WrappedViewModel @Inject constructor(
                         .getOrNull(cal.get(Calendar.MONTH))
                 } else null
 
+                val streak = try {
+                    milestoneRepository.listeningStreak.first()
+                } catch (_: Exception) { 0 }
+
                 _state.value = WrappedState.Ready(
                     WrappedData(
                         totalPlays       = totalPlays,
@@ -131,7 +140,7 @@ class WrappedViewModel @Inject constructor(
                         topArtists       = topArtists,
                         moodDistribution = moodDist,
                         dominantMood     = dominantMood,
-                        listeningStreak  = 0,
+                        listeningStreak  = streak,
                         year             = year,
                         month            = month
                     )

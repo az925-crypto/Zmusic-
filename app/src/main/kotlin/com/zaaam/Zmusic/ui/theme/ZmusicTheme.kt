@@ -185,10 +185,12 @@ private val ZmusicTypography = Typography(
 
 @Composable
 fun ZmusicTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) ZmusicDarkColors else ZmusicLightColors
+    // Desain Liquid Glass Zmusic menggunakan latar gelap (GlassBase #0A0A0C),
+    // sehingga colorScheme dikunci ke ZmusicDarkColors agar teks selalu terbaca di Light Mode.
+    val colorScheme = if (darkTheme) ZmusicDarkColors else ZmusicDarkColors
     MaterialTheme(
         colorScheme = colorScheme,
         typography  = ZmusicTypography,

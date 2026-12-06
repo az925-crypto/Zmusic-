@@ -6,6 +6,7 @@ import com.zaaam.Zmusic.data.MusicRepository
 import com.zaaam.Zmusic.model.Mood
 import com.zaaam.Zmusic.model.Song
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +46,8 @@ class MoodViewModel @Inject constructor(
                     MoodState.Error("Tidak ada lagu ditemukan untuk mood ini")
                 else
                     MoodState.Success(mood, songs)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _state.value = MoodState.Error("Gagal memuat: ${e.message?.take(60)}")
             }

@@ -5,6 +5,7 @@ import android.content.Context
 import android.util.Log
 import android.webkit.*
 import kotlinx.coroutines.*
+import org.json.JSONObject
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -44,7 +45,13 @@ class PoTokenWebView private constructor(
 
         @JavascriptInterface
         fun onPoTokenResult(callbackId: String, token: String) {
-            pending.remove(callbackId)?.complete(token.takeIf { it.isNotEmpty() })
+            val validToken = token.takeIf {
+                it.isNotEmpty() && !it.startsWith("debug:") && !it.startsWith("error:")
+            }
+            if (validToken == null && token.isNotEmpty()) {
+                Log.w(TAG, "onPoTokenResult rejected non-token payload: $token")
+            }
+            pending.remove(callbackId)?.complete(validToken)
         }
     }
 
@@ -60,22 +67,23 @@ class PoTokenWebView private constructor(
         val id = newId()
         val deferred = newDeferred(id)
 
-        withContext(Dispatchers.Main) {
-            // Pakai template literal (backtick) biar program nggak perlu escape quote
-            // tapi perlu escape backtick dan backslash di dalam program
-            val escaped = program
-                .replace("\\", "\\\\")
-                .replace("`", "\\`")
-            val js = "initBotGuard(`$escaped`, ${globalName.jsStr()}, ${id.jsStr()})"
-            webView.evaluateJavascript(js, null)
-        }
+        try {
+            withContext(Dispatchers.Main) {
+                // Pakai JSONObject.quote agar backslash, quote, newline, dan ${...} aman
+                val quotedProgram = JSONObject.quote(program)
+                val js = "initBotGuard($quotedProgram, ${globalName.jsStr()}, ${id.jsStr()})"
+                webView.evaluateJavascript(js, null)
+            }
 
-        val result = withTimeoutOrNull(15_000) { deferred.await() }
-        if (result != "ok") {
-            Log.e(TAG, "initBotGuard gagal: $result")
-            return false
+            val result = withTimeoutOrNull(15_000) { deferred.await() }
+            if (result != "ok") {
+                Log.e(TAG, "initBotGuard gagal: $result")
+                return false
+            }
+            return true
+        } finally {
+            pending.remove(id)
         }
-        return true
     }
 
     /**
@@ -88,14 +96,18 @@ class PoTokenWebView private constructor(
         val id = newId()
         val deferred = newDeferred(id)
 
-        withContext(Dispatchers.Main) {
-            val js = "generatePoToken(${contentBinding.jsStr()}, ${id.jsStr()})"
-            webView.evaluateJavascript(js, null)
-        }
+        try {
+            withContext(Dispatchers.Main) {
+                val js = "generatePoToken(${contentBinding.jsStr()}, ${id.jsStr()})"
+                webView.evaluateJavascript(js, null)
+            }
 
-        val result = withTimeoutOrNull(10_000) { deferred.await() }
-        if (result == null) Log.w(TAG, "generatePoToken timeout untuk binding=${contentBinding.take(10)}")
-        return result
+            val result = withTimeoutOrNull(10_000) { deferred.await() }
+            if (result == null) Log.w(TAG, "generatePoToken timeout untuk binding=${contentBinding.take(10)}")
+            return result
+        } finally {
+            pending.remove(id)
+        }
     }
 
     /** Destroy WebView dan batalkan semua callback yang pending. */
@@ -128,6 +140,7 @@ class PoTokenWebView private constructor(
          */
         @SuppressLint("SetJavaScriptEnabled")
         suspend fun create(context: Context): PoTokenWebView? = withContext(Dispatchers.Main) {
+            var createdWv: WebView? = null
             try {
                 val wv = WebView(context.applicationContext).apply {
                     settings.apply {
@@ -137,6 +150,7 @@ class PoTokenWebView private constructor(
                     // WebView tidak perlu render — sembunyikan
                     visibility = android.view.View.GONE
                 }
+                createdWv = wv
 
                 val instance = PoTokenWebView(wv)
                 wv.addJavascriptInterface(instance.AndroidBridge(), "AndroidBridge")
@@ -152,9 +166,11 @@ class PoTokenWebView private constructor(
                         request: WebResourceRequest?,
                         error: WebResourceError?
                     ) {
-                        loadDone.completeExceptionally(
-                            Exception("WebView load error: ${error?.description}")
-                        )
+                        if (request?.isForMainFrame == true) {
+                            loadDone.completeExceptionally(
+                                Exception("WebView load error: ${error?.description}")
+                            )
+                        }
                     }
                 }
 
@@ -166,7 +182,11 @@ class PoTokenWebView private constructor(
                 Log.d(TAG, "PoTokenWebView berhasil dibuat")
                 instance
 
+            } catch (e: CancellationException) {
+                createdWv?.destroy()
+                throw e
             } catch (e: Exception) {
+                createdWv?.destroy()
                 Log.e(TAG, "PoTokenWebView.create gagal", e)
                 null
             }

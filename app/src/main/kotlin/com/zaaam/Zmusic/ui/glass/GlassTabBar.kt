@@ -80,19 +80,23 @@ fun GlassTabBar(
             ) {
                 glassNavItems.forEach { item ->
                     val selected = currentRoute == item.route
-                    Icon(
-                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                        contentDescription = item.label,
-                        tint = if (selected) accent else GlassInkDim,
+                    Box(
                         modifier = Modifier
-                            .size(GlassS24)
+                            .size(48.dp)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
                                 onClick = { onItemClick(item.route) }
-                            )
-                            .padding(GlassS4)
-                    )
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                            contentDescription = item.label,
+                            tint = if (selected) accent else GlassInkDim,
+                            modifier = Modifier.size(GlassS24)
+                        )
+                    }
                 }
             }
         }

@@ -52,60 +52,88 @@ fun AudioVisualizerView(
 
     // Setup Visualizer
     DisposableEffect(audioSessionId) {
-        try {
-            val vis = Visualizer(audioSessionId).apply {
-                captureSize = Visualizer.getCaptureSizeRange()[1]
-                setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
-                    override fun onWaveFormDataCapture(v: Visualizer, bytes: ByteArray, sr: Int) {
-                        // Downsample bytes ke barCount bars
-                        val step = bytes.size / barCount
-                        val newWave = FloatArray(barCount)
-                        for (i in 0 until barCount) {
-                            val start = i * step
-                            val end = minOf(start + step, bytes.size)
-                            var sum = 0f
-                            for (j in start until end) {
-                                sum += (bytes[j].toInt() and 0xFF) / 255f
-                            }
-                            newWave[i] = (sum / (end - start)).coerceIn(0f, 1f)
-                        }
-                        waveform = newWave
-                    }
-                    override fun onFftDataCapture(v: Visualizer, fft: ByteArray, sr: Int) {}
-                }, Visualizer.getMaxCaptureRate() / 2, true, false)
-                enabled = true
-            }
-            visualizer = vis
-            hasVisualizer = true
-        } catch (e: Exception) {
-            // Visualizer butuh izin RECORD_AUDIO + audio session valid — kalau gagal,
-            // fallback ke animasi fake. Log supaya alasannya kelihatan di logcat.
-            Log.w("ZmusicVisualizer", "init Visualizer gagal — pakai fake bars", e)
+        if (audioSessionId <= 0) {
             hasVisualizer = false
-        }
+            onDispose { }
+        } else {
+            var createdVis: Visualizer? = null
+            try {
+                val vis = Visualizer(audioSessionId)
+                createdVis = vis
+                vis.apply {
+                    captureSize = Visualizer.getCaptureSizeRange()[1]
+                    setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
+                        override fun onWaveFormDataCapture(v: Visualizer, bytes: ByteArray, sr: Int) {
+                            if (bytes.isEmpty()) return
+                            // Downsample bytes ke barCount bars
+                            val step = (bytes.size / barCount).coerceAtLeast(1)
+                            val newWave = FloatArray(barCount)
+                            for (i in 0 until barCount) {
+                                val start = i * step
+                                val end = minOf(start + step, bytes.size)
+                                if (start >= end) continue
+                                var sum = 0f
+                                for (j in start until end) {
+                                    sum += (bytes[j].toInt() and 0xFF) / 255f
+                                }
+                                newWave[i] = (sum / (end - start)).coerceIn(0f, 1f)
+                            }
+                            waveform = newWave
+                        }
+                        override fun onFftDataCapture(v: Visualizer, fft: ByteArray, sr: Int) {}
+                    }, Visualizer.getMaxCaptureRate() / 2, true, false)
+                    enabled = true
+                }
+                visualizer = vis
+                hasVisualizer = true
+            } catch (e: Exception) {
+                try {
+                    createdVis?.release()
+                } catch (_: Exception) {}
+                // Visualizer butuh izin RECORD_AUDIO + audio session valid — kalau gagal,
+                // fallback ke animasi sintetis.
+                Log.w("ZmusicVisualizer", "init Visualizer gagal — pakai fake bars", e)
+                hasVisualizer = false
+            }
 
-        onDispose {
-            visualizer?.enabled = false
-            visualizer?.release()
-            visualizer = null
+            onDispose {
+                try {
+                    visualizer?.enabled = false
+                } catch (e: Exception) {
+                    Log.w("ZmusicVisualizer", "disable Visualizer gagal di onDispose", e)
+                }
+                try {
+                    visualizer?.release()
+                } catch (e: Exception) {
+                    Log.w("ZmusicVisualizer", "release Visualizer gagal di onDispose", e)
+                }
+                visualizer = null
+            }
         }
     }
 
-    // Idle animation saat tidak ada visualizer atau tidak playing
+    // Animasi fallback saat Visualizer tidak tersedia atau musik sedang pause
     LaunchedEffect(isPlaying, hasVisualizer) {
         if (!isPlaying || !hasVisualizer) {
             var tick = 0
             while (true) {
-                if (!isPlaying) {
+                waveform = if (!isPlaying) {
                     // Slow idle pulse
-                    val idleWave = FloatArray(barCount) { i ->
+                    FloatArray(barCount) { i ->
                         val phase = (i.toFloat() / barCount + tick * 0.03f) % 1f
                         (0.05f + 0.08f * kotlin.math.sin(phase * 2 * Math.PI.toFloat()).coerceAtLeast(0f))
                     }
-                    waveform = idleWave
+                } else {
+                    // Active synthetic wave saat !hasVisualizer && isPlaying
+                    FloatArray(barCount) { i ->
+                        val phase = (i.toFloat() / barCount * 4f + tick * 0.15f) % (2 * Math.PI.toFloat())
+                        val base = kotlin.math.sin(phase.toDouble()).toFloat()
+                        val wave2 = kotlin.math.sin((phase * 1.7f).toDouble()).toFloat()
+                        ((base + wave2 * 0.5f + 1.5f) / 3f).coerceIn(0.08f, 0.95f)
+                    }
                 }
                 tick++
-                delay(80)
+                delay(if (isPlaying) 60L else 80L)
             }
         }
     }

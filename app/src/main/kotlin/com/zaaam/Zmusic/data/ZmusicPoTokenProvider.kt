@@ -51,35 +51,39 @@ class ZmusicPoTokenProvider @Inject constructor(
 
     private fun isExpired() = System.currentTimeMillis() - lastInitMs > EXPIRY_MS
 
-    // ── Init & Reset ────────────────────────────────────────────────────────
+    // ── Init & Reset (harus dipanggil di dalam mutex.withLock) ──────────────
 
-    private suspend fun ensureReady() = mutex.withLock {
-        if (webView != null && challenge != null && !isExpired()) return@withLock
-
-        Log.d(TAG, "Inisialisasi poToken provider...")
+    private fun resetLocked() {
         webView?.destroy()
         webView = null
         challenge = null
+    }
+
+    private suspend fun ensureReadyLocked() {
+        if (webView != null && challenge != null && !isExpired()) return
+
+        Log.d(TAG, "Inisialisasi poToken provider...")
+        resetLocked()
 
         // 1) Fetch BotGuard challenge dari YouTube
         val ch = JavaScriptUtil.fetchChallenge(httpClient)
         if (ch == null) {
             Log.e(TAG, "Gagal fetch BotGuard challenge — audio mungkin tetap 0 stream")
-            return@withLock
+            return
         }
 
         // 2) Buat WebView & jalankan program BotGuard
         val wv = PoTokenWebView.create(context)
         if (wv == null) {
             Log.e(TAG, "Gagal buat PoTokenWebView")
-            return@withLock
+            return
         }
 
         val ok = wv.initBotGuard(ch.program, ch.globalName)
         if (!ok) {
             Log.e(TAG, "BotGuard init gagal di WebView — lihat log untuk detail")
             wv.destroy()
-            return@withLock
+            return
         }
 
         webView = wv
@@ -94,41 +98,43 @@ class ZmusicPoTokenProvider @Inject constructor(
         // runBlocking aman di sini — kita di background thread milik NewPipe,
         // bukan di dalam coroutine yang bisa deadlock.
         return runBlocking {
-            try {
-                ensureReady()
-                val wv = webView ?: run {
-                    Log.w(TAG, "WebView tidak siap, skip poToken untuk $videoId")
-                    return@runBlocking null
+            mutex.withLock {
+                try {
+                    ensureReadyLocked()
+                    val wv = webView ?: run {
+                        Log.w(TAG, "WebView tidak siap, skip poToken untuk $videoId")
+                        return@withLock null
+                    }
+                    val ch = challenge ?: return@withLock null
+
+                    if (ch.visitorData.isEmpty()) {
+                        // Tanpa visitorData token tidak akan diterima YouTube — skip,
+                        // dan paksa re-init di panggilan berikutnya
+                        Log.w(TAG, "visitorData kosong — skip poToken untuk $videoId")
+                        resetLocked()
+                        return@withLock null
+                    }
+
+                    // Player token: bound ke videoId
+                    val playerToken = wv.generatePoToken(videoId)
+                    // Streaming token: bound ke visitorData (bisa di-reuse antar video)
+                    val streamToken = wv.generatePoToken(ch.visitorData.ifEmpty { videoId })
+
+                    if (playerToken == null || streamToken == null) {
+                        Log.w(TAG, "Token null untuk $videoId — force re-init berikutnya")
+                        resetLocked() // expired / BotGuard stale, destroy & paksa re-init
+                        return@withLock null
+                    }
+
+                    Log.d(TAG, "poToken OK untuk $videoId (player=${playerToken.take(8)}...)")
+
+                    // Constructor v0.26.x: (visitorData, playerRequestPoToken, streamingDataPoToken)
+                    PoTokenResult(ch.visitorData, playerToken, streamToken)
+
+                } catch (e: Exception) {
+                    Log.e(TAG, "getToken gagal untuk $videoId", e)
+                    null
                 }
-                val ch = challenge ?: return@runBlocking null
-
-                if (ch.visitorData.isEmpty()) {
-                    // Tanpa visitorData token tidak akan diterima YouTube — skip,
-                    // dan paksa re-init di panggilan berikutnya
-                    Log.w(TAG, "visitorData kosong — skip poToken untuk $videoId")
-                    webView = null
-                    return@runBlocking null
-                }
-
-                // Player token: bound ke videoId
-                val playerToken = wv.generatePoToken(videoId)
-                // Streaming token: bound ke visitorData (bisa di-reuse antar video)
-                val streamToken = wv.generatePoToken(ch.visitorData.ifEmpty { videoId })
-
-                if (playerToken == null || streamToken == null) {
-                    Log.w(TAG, "Token null untuk $videoId — force re-init berikutnya")
-                    webView = null  // expired / BotGuard stale, paksa re-init
-                    return@runBlocking null
-                }
-
-                Log.d(TAG, "poToken OK untuk $videoId (player=${playerToken.take(8)}...)")
-
-                // Constructor v0.26.x: (visitorData, playerRequestPoToken, streamingDataPoToken)
-                PoTokenResult(ch.visitorData, playerToken, streamToken)
-
-            } catch (e: Exception) {
-                Log.e(TAG, "getToken gagal untuk $videoId", e)
-                null
             }
         }
     }

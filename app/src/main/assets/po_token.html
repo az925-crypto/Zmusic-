@@ -61,7 +61,7 @@ function generatePoToken(contentBinding, callbackId) {
             // Log keys BotGuard buat debugging kalau method nggak ketemu
             var keys = typeof _bg === 'object' ? Object.keys(_bg).join(',') : typeof _bg;
             console.error('[ZmusicPoToken] Tidak ada invoke method. Keys: ' + keys);
-            AndroidBridge.onPoTokenResult(callbackId, 'debug:keys=' + keys);
+            AndroidBridge.onPoTokenResult(callbackId, '');
             return;
         }
 

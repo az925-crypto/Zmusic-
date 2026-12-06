@@ -1,8 +1,10 @@
 package com.zaaam.Zmusic.ui.smartplaylist
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -187,6 +189,7 @@ fun SmartPlaylistScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SmartPlaylistCard(
     playlist: SmartPlaylist,
@@ -307,10 +310,12 @@ private fun SmartPlaylistCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(
+                        .combinedClickable(
                             interactionSource = remember { MutableInteractionSource() },
-                            indication        = null
-                        ) { onSongClick(song) }
+                            indication        = null,
+                            onClick           = { onSongClick(song) },
+                            onLongClick       = { onSongLongClick(song) }
+                        )
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {

@@ -7,6 +7,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
@@ -38,14 +39,16 @@ fun GlassPanel(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val glassModifier = if (hazeState != null) {
-        modifier.hazeChild(
-            hazeState,
-            HazeStyle(
-                backgroundColor = GlassBg,
-                tint = HazeTint(GlassBg),
-                blurRadius = GlassBlurRadius
+        modifier
+            .clip(shape)
+            .hazeChild(
+                hazeState,
+                HazeStyle(
+                    backgroundColor = GlassBg,
+                    tint = HazeTint(GlassBg),
+                    blurRadius = GlassBlurRadius
+                )
             )
-        )
     } else {
         modifier
     }

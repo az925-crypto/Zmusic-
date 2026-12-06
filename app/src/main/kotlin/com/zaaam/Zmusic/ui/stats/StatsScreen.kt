@@ -86,7 +86,10 @@ private val moodBarColors = mapOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatsScreen(viewModel: StatsViewModel) {
+fun StatsScreen(
+    viewModel: StatsViewModel,
+    onOpenWrapped: () -> Unit = {}
+) {
     val totalPlays       by viewModel.totalPlays.collectAsState()
     val totalDuration    by viewModel.totalDuration.collectAsState()
     val topSongs         by viewModel.topSongs.collectAsState()
@@ -120,7 +123,14 @@ fun StatsScreen(viewModel: StatsViewModel) {
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Statistik") })
+        TopAppBar(
+            title = { Text("Statistik") },
+            actions = {
+                androidx.compose.material3.TextButton(onClick = onOpenWrapped) {
+                    Text("Wrapped", color = GlassInk)
+                }
+            }
+        )
 
         AmbientBackground(
             sourceColor = ambientSource,
@@ -418,7 +428,25 @@ private fun MilestonesSection(milestones: List<Milestone>) {
             ListRow(
                 title = milestone.title,
                 subtitle = milestone.description,
-                artUrl = "",
+                leading = {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (milestone.isUnlocked) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                else Color.White.copy(alpha = 0.06f)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (milestone.isUnlocked) milestoneIcon(milestone.iconKey) else Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = if (milestone.isUnlocked) GlassInk else GlassInkDim,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                },
                 trailing = {
                     ProgressRing(
                         percent = if (milestone.isUnlocked) 1f else 0.12f,
@@ -607,11 +635,11 @@ private fun MoodDetectorSection(
                 )
                 Spacer(Modifier.height(8.dp))
 
-                val maxCount = moodDistribution.maxOf { it.playCount }
+                val maxCount = moodDistribution.maxOf { it.playCount }.coerceAtLeast(1)
 
                 moodDistribution.forEach { stat ->
                     val mood     = getMoodEnum(stat.mood)
-                    val fraction = stat.playCount.toFloat() / maxCount
+                    val fraction = (stat.playCount.toFloat() / maxCount).coerceIn(0f, 1f)
                     val barColor = mood?.let { moodBarColors[it] }
                         ?: MaterialTheme.colorScheme.primary
 

@@ -1,5 +1,6 @@
 package com.zaaam.Zmusic.util
 
+import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -65,20 +66,22 @@ class SleepTimerManager @Inject constructor() {
      * @param minutes Durasi dalam menit (5, 10, 15, 20, 30, 45, 60).
      */
     fun start(minutes: Int) {
+        if (minutes <= 0) return
         cancel() // batalkan timer sebelumnya jika ada
 
         val totalMs = minutes * 60_000L
+        val endTimeMs = SystemClock.elapsedRealtime() + totalMs
         _remainingMs.value = totalMs
         _stopAtEndOfSong.value = false
         _isActive.value = true
         _volumeMultiplier.value = 1.0f
 
         timerJob = scope.launch {
-            var remaining = totalMs
-            while (remaining > 0) {
-                delay(1_000L)
-                remaining -= 1_000L
-                _remainingMs.value = remaining.coerceAtLeast(0L)
+            while (true) {
+                val remaining = (endTimeMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                _remainingMs.value = remaining
+
+                if (remaining <= 0L) break
 
                 if (remaining <= FADE_OUT_DURATION_MS) {
                     val progress = (remaining.toFloat() / FADE_OUT_DURATION_MS).coerceIn(0f, 1f)
@@ -86,13 +89,23 @@ class SleepTimerManager @Inject constructor() {
                 } else {
                     _volumeMultiplier.value = 1.0f
                 }
+
+                delay(minOf(1_000L, remaining))
             }
-            // Waktu habis → emit signal ke MusicService
+            // Waktu habis → emit signal ke MusicService.
+            // Jangan langsung reset _volumeMultiplier ke 1.0f di sini (race: bisa
+            // menaikkan volume ke 100% sesaat sebelum player.pause()).
+            // MusicService akan memanggil resetVolumeMultiplier() setelah pause.
+            _volumeMultiplier.value = 0f
             _isActive.value = false
             _remainingMs.value = null
             _timerFinished.tryEmit(Unit)
-            _volumeMultiplier.value = 1.0f
         }
+    }
+
+    /** Dipanggil MusicService setelah player.pause() selesai agar volume pulih untuk play berikutnya. */
+    fun resetVolumeMultiplier() {
+        _volumeMultiplier.value = 1.0f
     }
 
     /**
