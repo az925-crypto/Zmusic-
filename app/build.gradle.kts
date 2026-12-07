@@ -23,8 +23,8 @@ android {
         // Konvensi: versionName X.Y.Z -> versionCode XYZ (2.2.1 -> 221)
         // 228 (2.2.8) CACAT: force close saat startup (Hilt ViewModel di-strip R8).
         // Naik ke 229 agar user yang telanjur pasang 228 bisa update tanpa uninstall.
-        versionCode = 230
-        versionName = "2.3.0"
+        versionCode = 240
+        versionName = "2.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
