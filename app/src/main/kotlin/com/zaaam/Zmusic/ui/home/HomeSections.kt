@@ -49,7 +49,6 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -78,8 +77,10 @@ import coil.compose.AsyncImage
 import com.zaaam.Zmusic.model.Song
 import com.zaaam.Zmusic.ui.components.GlassCard
 import com.zaaam.Zmusic.ui.components.SongItem
+import com.zaaam.Zmusic.ui.components.ZmusicLoadingIndicator
 import com.zaaam.Zmusic.ui.glass.AmbientBackground
 import com.zaaam.Zmusic.ui.glass.GlassAmbientNeutral
+import com.zaaam.Zmusic.ui.glass.GlassBorder
 import com.zaaam.Zmusic.ui.glass.GlassInk
 import com.zaaam.Zmusic.ui.glass.GlassInkDim
 import com.zaaam.Zmusic.ui.glass.GlassMarginH
@@ -89,6 +90,7 @@ import com.zaaam.Zmusic.ui.glass.GlassSurface
 import com.zaaam.Zmusic.ui.glass.GlassType
 import com.zaaam.Zmusic.ui.glass.GlassGreetingSpacing
 import com.zaaam.Zmusic.ui.glass.ListRow
+import com.zaaam.Zmusic.ui.glass.glassSpringClickable
 import com.zaaam.Zmusic.ui.glass.rememberExtractedAccent
 import dev.chrisbanes.haze.HazeState
 import com.zaaam.Zmusic.ui.theme.GradientBaru
@@ -462,41 +464,69 @@ internal fun HomeContentLayout(
                 ) {
                     Text(
                         text  = "Pilihan Cepat",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.weight(1f)
                     )
-                    Button(
-                        onClick = { onSongClick(pilihanCepat.first(), pilihanCepat) },
-                        shape   = RoundedCornerShape(20.dp),
-                        colors  = ButtonDefaults.buttonColors(
-                            containerColor = Color.Transparent,
-                            contentColor   = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        contentPadding = PaddingValues(),
+                    Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(GradientAccent)
-                            .padding(horizontal = 14.dp, vertical = 0.dp)
+                            .glassSpringClickable(pressedScale = 0.93f) {
+                                onSongClick(pilihanCepat.first(), pilihanCepat)
+                            }
+                            .clip(CircleShape)
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(
+                                        Color(0xFFB64BFF).copy(alpha = 0.30f),
+                                        Color(0xFFFF4D8D).copy(alpha = 0.28f)
+                                    )
+                                )
+                            )
+                            .border(0.9.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Putar Semua", style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            "Putar Semua",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White
+                        )
                     }
                 }
             }
-            // Setiap lagu jadi item lazy tersendiri → hanya yang visible yang di-compose
-            items(pilihanCepat, key = { "pc_${it.id}" }) { song ->
-                Box(modifier = Modifier.padding(horizontal = 12.dp)) {
-                    PilihanCepatItem(
-                        song        = song,
-                        onClick     = { onSongClick(song, pilihanCepat) },
-                        onLongClick = { onSongLongClick(song) },
-                        hazeState   = hazeState
-                    )
+            // Satu wadah Liquid Glass menyatu agar tidak terlihat seperti pil bertumpuk kaku
+            item(key = "pilihanCepatUnified") {
+                GlassPanel(
+                    hazeState = hazeState,
+                    shape = RoundedCornerShape(22.dp),
+                    borderColor = Color.White.copy(alpha = 0.14f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = GlassMarginH)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        pilihanCepat.forEachIndexed { idx, song ->
+                            PilihanCepatRow(
+                                song        = song,
+                                onClick     = { onSongClick(song, pilihanCepat) },
+                                onLongClick = { onSongLongClick(song) }
+                            )
+                            if (idx < pilihanCepat.lastIndex) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 70.dp, end = 14.dp)
+                                        .height(0.5.dp)
+                                        .background(Color.White.copy(alpha = 0.08f))
+                                )
+                            }
+                        }
+                    }
                 }
             }
-            item(key = "pilihanCepatBottom") { Spacer(Modifier.height(4.dp)) }
+            item(key = "pilihanCepatBottom") { Spacer(Modifier.height(6.dp)) }
         }
 
         // ══════════════════════════════════════════════════════════════════
@@ -555,7 +585,7 @@ internal fun HomeContentLayout(
         if (content.isLoadingMore) {
             item(key = "loadingMore") {
                 Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                    ZmusicLoadingIndicator(size = 36.dp)
                 }
             }
         }
@@ -852,18 +882,25 @@ private fun TrendingFeaturedCard(
                 )
             }
 
-            // Play button — center left
+            // Play button — Liquid Glass specular orb
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .padding(start = 16.dp)
-                    .size(44.dp)
+                    .size(46.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
-                    .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape),
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.28f),
+                                Color(0xFFB64BFF).copy(alpha = 0.45f)
+                            )
+                        )
+                    )
+                    .border(1.dp, Color.White.copy(alpha = 0.36f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.PlayArrow, "Play", tint = Color.Black, modifier = Modifier.size(26.dp))
+                Icon(Icons.Default.PlayArrow, "Play", tint = Color.White, modifier = Modifier.size(26.dp))
             }
 
             // Title + artist bottom
@@ -935,7 +972,57 @@ private fun ContinueListeningCard(song: Song, onClick: () -> Unit, onLongClick: 
 }
 
 /**
- * Pilihan Cepat row item — compact card with album art, title, artist, duration
+ * Pilihan Cepat row inside unified Liquid Glass container.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PilihanCepatRow(song: Song, onClick: () -> Unit, onLongClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(RoundedCornerShape(10.dp))
+        ) {
+            AsyncImage(
+                model = song.thumbnailUrl, contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = song.title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = GlassInk,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = song.artist,
+                style = MaterialTheme.typography.bodySmall,
+                color = GlassInkDim,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = song.duration.toTimeString(),
+            style = MaterialTheme.typography.labelSmall,
+            color = GlassInkDim
+        )
+    }
+}
+
+/**
+ * Pilihan Cepat row item (legacy helper kept unused/removed below)
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

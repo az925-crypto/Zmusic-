@@ -97,7 +97,7 @@ fun ArtistScreen(
                 is ArtistScreenState.Loading -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(color = BluePrimary)
+                            com.zaaam.Zmusic.ui.components.ZmusicLoadingIndicator(size = 56.dp)
                             Spacer(Modifier.height(16.dp))
                             Text("Mencari lagu dari \"$artistName\"...", color = TextSecondary, fontSize = 13.sp)
                         }

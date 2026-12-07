@@ -1,6 +1,7 @@
 package com.zaaam.Zmusic.ui.search
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -8,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,29 +24,41 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Nightlight
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Spa
+import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -53,9 +68,11 @@ import androidx.compose.ui.unit.sp
 import com.zaaam.Zmusic.model.Song
 import com.zaaam.Zmusic.model.entity.SearchHistoryEntity
 import com.zaaam.Zmusic.ui.components.SongItem
+import com.zaaam.Zmusic.ui.components.ZmusicLoadingIndicator
 import com.zaaam.Zmusic.ui.glass.AmbientBackground
 import com.zaaam.Zmusic.ui.glass.BrowseTile
 import com.zaaam.Zmusic.ui.glass.GlassAmbientNeutral
+import com.zaaam.Zmusic.ui.glass.GlassBorder
 import com.zaaam.Zmusic.ui.glass.GlassInk
 import com.zaaam.Zmusic.ui.glass.GlassInkDim
 import com.zaaam.Zmusic.ui.glass.GlassMarginH
@@ -63,6 +80,7 @@ import com.zaaam.Zmusic.ui.glass.GlassRadiusMedium
 import com.zaaam.Zmusic.ui.glass.GlassSurface
 import com.zaaam.Zmusic.ui.glass.GlassType
 import com.zaaam.Zmusic.ui.glass.ListRow
+import com.zaaam.Zmusic.ui.glass.glassSpringClickable
 import dev.chrisbanes.haze.HazeState
 
 // ── Design tokens — alias ke ZmusicTheme (sumber kebenaran tunggal) ────────────
@@ -111,7 +129,13 @@ fun SearchScreen(
             )
         }
 
-        // ── Search bar = GlassSurface corner Medium ────────────────────────
+        // ── Search bar = GlassSurface + focus aura ─────────────────────────
+        var isSearchFocused by remember { mutableStateOf(false) }
+        val searchRimColor by animateColorAsState(
+            targetValue = if (isSearchFocused) Color(0xFFC47BFF).copy(alpha = 0.65f) else Color.Transparent,
+            animationSpec = tween(220),
+            label = "search_rim"
+        )
         BasicTextField(
             value          = query,
             onValueChange  = { viewModel.onQueryChange(it) },
@@ -122,12 +146,15 @@ fun SearchScreen(
             keyboardActions = KeyboardActions(onSearch = { viewModel.search(query) }),
             modifier       = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = GlassMarginH, vertical = 12.dp),
+                .padding(horizontal = GlassMarginH, vertical = 12.dp)
+                .onFocusChanged { isSearchFocused = it.isFocused },
             decorationBox  = { innerTextField ->
                 GlassSurface(
                     hazeState = hazeState,
                     cornerRadius = GlassRadiusMedium,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, searchRimColor, RoundedCornerShape(GlassRadiusMedium))
                 ) {
                 Row(
                     modifier = Modifier
@@ -179,7 +206,12 @@ fun SearchScreen(
             when (s) {
 
             is SearchState.Idle -> {
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = 128.dp)
+                ) {
                     if (history.isNotEmpty()) {
                         SearchHistorySection(
                             history     = history,
@@ -187,8 +219,11 @@ fun SearchScreen(
                             onClearAll  = { viewModel.clearAllHistory() }
                         )
                     }
-                    // ── Grid "Jelajahi" (gaya mockup) — tap = cari kategori ─
                     JelajahiGrid(onCategoryClick = { keyword -> viewModel.searchFromHistory(keyword) })
+                    Spacer(Modifier.height(8.dp))
+                    QuickSearchChipsSection(
+                        onChipClick = { keyword -> viewModel.searchFromHistory(keyword) }
+                    )
                 }
             }
 
@@ -197,11 +232,7 @@ fun SearchScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(
-                        color            = BluePrimary,
-                        strokeWidth      = 2.dp,
-                        modifier         = Modifier.size(36.dp)
-                    )
+                    ZmusicLoadingIndicator(size = 56.dp)
                 }
             }
 
@@ -264,16 +295,22 @@ fun SearchScreen(
     }
 }
 
-// ── Grid Jelajahi — BrowseTile 16:10 full-bleed (tanpa blob) ───────────────
+// ── Grid Jelajahi — Luminous Glass BrowseTile ──────────────────────────────
 
 @Composable
 private fun JelajahiGrid(onCategoryClick: (String) -> Unit) {
-    data class Cat(val label: String, val query: String, val bg: Color)
+    data class Cat(
+        val label: String,
+        val subtitle: String,
+        val query: String,
+        val bg: Color,
+        val icon: ImageVector
+    )
     val cats = listOf(
-        Cat("Galau",    "lagu galau indonesia",  Color(0xFF3A1F3D)),
-        Cat("Fokus",    "musik fokus belajar",   Color(0xFF1F2B3D)),
-        Cat("Indo Pop", "lagu pop indonesia",    Color(0xFF3D2E1F)),
-        Cat("Santai",   "lagu santai akustik",   Color(0xFF1F3D2E))
+        Cat("Galau",    "Malam & melankolis", "lagu galau indonesia",  Color(0xFFB83BFF), Icons.Default.Nightlight),
+        Cat("Fokus",    "Lo-fi & instrumental", "musik fokus belajar", Color(0xFF3898FF), Icons.Default.Headphones),
+        Cat("Indo Pop", "Hits tanah air",     "lagu pop indonesia",    Color(0xFFFF7A3D), Icons.Default.LocalFireDepartment),
+        Cat("Santai",   "Akustik & kopi",     "lagu santai akustik",   Color(0xFF2ED59B), Icons.Default.Spa)
     )
     Column(modifier = Modifier.padding(horizontal = GlassMarginH)) {
         Text(
@@ -291,8 +328,10 @@ private fun JelajahiGrid(onCategoryClick: (String) -> Unit) {
                 rowCats.forEach { cat ->
                     BrowseTile(
                         title = cat.label,
+                        subtitle = cat.subtitle,
                         imageUrl = null,
                         fallbackColor = cat.bg,
+                        icon = cat.icon,
                         modifier = Modifier.weight(1f),
                         onClick = { onCategoryClick(cat.query) }
                     )
@@ -300,6 +339,75 @@ private fun JelajahiGrid(onCategoryClick: (String) -> Unit) {
                 if (rowCats.size == 1) Spacer(Modifier.weight(1f))
             }
             Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+// ── Pencarian Cepat — Glass Chips ──────────────────────────────────────────
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun QuickSearchChipsSection(onChipClick: (String) -> Unit) {
+    val suggestions = remember {
+        listOf(
+            "Top Hits Indonesia",
+            "Lo-Fi Chill",
+            "Indie Senja",
+            "Akustik Kafe",
+            "Phonk Workout",
+            "Nostalgia 2000an",
+            "K-Pop Terbaru",
+            "Jazz Malam"
+        )
+    }
+    Column(modifier = Modifier.padding(horizontal = GlassMarginH)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(vertical = 10.dp)
+        ) {
+            Icon(
+                Icons.Default.TrendingUp,
+                contentDescription = null,
+                tint = Color(0xFFC47BFF),
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "Pencarian Cepat",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = GlassInk
+            )
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            suggestions.forEach { chip ->
+                Row(
+                    modifier = Modifier
+                        .glassSpringClickable(pressedScale = 0.94f) { onChipClick(chip) }
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .border(0.8.dp, GlassBorder, CircleShape)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.MusicNote,
+                        contentDescription = null,
+                        tint = Color(0xFFC47BFF).copy(alpha = 0.85f),
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = chip,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = GlassInk
+                    )
+                }
+            }
         }
     }
 }

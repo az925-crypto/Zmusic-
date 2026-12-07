@@ -26,7 +26,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import com.zaaam.Zmusic.ui.components.ZmusicLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -113,7 +113,7 @@ fun TrendingScreen(
                 state.isLoading -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                            ZmusicLoadingIndicator(size = 56.dp)
                             Spacer(Modifier.height(12.dp))
                             Text("Memuat trending...", color = Color.White.copy(alpha = 0.6f))
                         }

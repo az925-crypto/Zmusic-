@@ -5,9 +5,12 @@ import android.util.Log
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode as AnimRepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,7 +52,6 @@ import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -63,6 +66,11 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
+import com.zaaam.Zmusic.ui.components.ZmusicLoadingIndicator
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -350,10 +358,11 @@ fun PlayerScreen(
         Scaffold(
             containerColor = Color.Transparent,
             topBar = {
-                // ── Top bar gaya mockup: chevron · konteks · menu ⋯ ────────
+                // ── Top bar dengan statusBarsPadding agar tidak nabrak jam/baterai ──
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .statusBarsPadding()
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -438,11 +447,7 @@ fun PlayerScreen(
                                     is DownloadState.Downloading -> DropdownMenuItem(
                                         text        = { Text("Mengunduh… ${(ds.progress * 100).toInt()}%") },
                                         leadingIcon = {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(18.dp),
-                                                strokeWidth = 2.dp,
-                                                color = accent.primary
-                                            )
+                                            ZmusicLoadingIndicator(size = 20.dp)
                                         },
                                         onClick = { }
                                     )
@@ -472,32 +477,60 @@ fun PlayerScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 item {
-                    Spacer(Modifier.height(28.dp))
+                    Spacer(Modifier.height(14.dp))
+
+                    val artBreathScale by animateFloatAsState(
+                        targetValue = if (isPlaying) 1f else 0.93f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessLow
+                        ),
+                        label = "album_art_breath"
+                    )
 
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(272.dp)
+                            .size(282.dp)
+                            .graphicsLayer {
+                                scaleX = artBreathScale
+                                scaleY = artBreathScale
+                            }
                             .shadow(
                                 elevation = 48.dp,
-                                shape = RoundedCornerShape(20.dp),
+                                shape = RoundedCornerShape(26.dp),
                                 spotColor = accent.glow,
                                 ambientColor = accent.glow
                             )
+                            .clip(RoundedCornerShape(26.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(26.dp))
                     ) {
-                        AlbumArt(
-                            thumbnailUrl = song?.thumbnailUrl ?: "",
-                            size         = 272.dp,
-                            cornerRadius = 20.dp
-                        )
+                        val thumb = song?.thumbnailUrl ?: ""
+                        if (thumb.isNotEmpty()) {
+                            // Zoom-crop 1.35x agar bar letterbox hitam 4:3 dari YouTube hilang bersih
+                            AsyncImage(
+                                model = thumb,
+                                contentDescription = "Album Art",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        scaleX = 1.35f
+                                        scaleY = 1.35f
+                                    }
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.MusicNote,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(64.dp)
+                            )
+                        }
                     }
 
-                    Spacer(Modifier.height(18.dp))
-
-                    // ── Visualizer (gaya mockup) — bergerak saat lagu diputar ──
-                    PlayerVisualizer(accent = accent, animating = isPlaying)
-
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(22.dp))
 
                     Text(
                         text = song?.title ?: "Tidak ada lagu",
@@ -583,8 +616,13 @@ fun PlayerScreen(
                     Spacer(Modifier.height(6.dp))
 
                     // ── Platter Liquid Glass SATU panel: progress + play/pause/skip ──
-                    GlassPanel(hazeState = hazeState) {
-                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    GlassPanel(
+                        hazeState = hazeState,
+                        shape = RoundedCornerShape(28.dp),
+                        borderColor = Color.White.copy(alpha = 0.16f),
+                        borderWidth = 0.9.dp
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
                     var isDraggingSlider by remember { mutableStateOf(false) }
                     var dragFraction by remember { mutableStateOf(0f) }
                     val displayedProgress = if (isDraggingSlider) dragFraction else progress
@@ -604,9 +642,9 @@ fun PlayerScreen(
                         },
                         modifier      = Modifier.fillMaxWidth(),
                         colors = androidx.compose.material3.SliderDefaults.colors(
-                            thumbColor      = accent.primary,
-                            activeTrackColor = accent.primary,
-                            inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainer
+                            thumbColor         = Color.White,
+                            activeTrackColor   = accent.primary,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.16f)
                         )
                     )
                     Row(
@@ -643,12 +681,12 @@ fun PlayerScreen(
                         IconButton(onClick = { viewModel.skipPrevious() }) {
                             Icon(Icons.Default.SkipPrevious, "Previous", modifier = Modifier.size(32.dp), tint = GlassInk)
                         }
-                        Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier.size(72.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
                             if (isLoading) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(72.dp),
-                                    color = accent.primary
-                                )
+                                ZmusicLoadingIndicator(size = 64.dp)
                             } else {
                                 GradientPlayButton(
                                     isPlaying = isPlaying,

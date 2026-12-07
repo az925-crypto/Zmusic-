@@ -38,7 +38,7 @@ import androidx.compose.material.icons.filled.SentimentDissatisfied
 import androidx.compose.material.icons.filled.SentimentSatisfied
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Waves
-import androidx.compose.material3.CircularProgressIndicator
+import com.zaaam.Zmusic.ui.components.ZmusicLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -159,7 +159,7 @@ fun WrappedScreen(
             when (val s = state) {
                 is WrappedState.Loading -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+                        ZmusicLoadingIndicator(size = 60.dp)
                     }
                 }
                 is WrappedState.Empty -> {

@@ -24,7 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material3.CircularProgressIndicator
+import com.zaaam.Zmusic.ui.components.ZmusicLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -195,7 +195,7 @@ internal fun FullLyricsOverlay(
                     }
                 }
                 is LyricsState.Loading -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    CircularProgressIndicator(color = accent.primary)
+                    ZmusicLoadingIndicator(size = 56.dp)
                 }
                 else -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                     Text(
@@ -248,7 +248,7 @@ internal fun LyricsSection(
                 )
                 if (lyricsState is LyricsState.Success) {
                     if (isTranslating) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        ZmusicLoadingIndicator(size = 24.dp)
                     } else {
                         IconButton(
                             onClick  = onToggleTranslation,
@@ -275,10 +275,9 @@ internal fun LyricsSection(
                     ) { Text("Tampilkan Lirik") }
                 }
                 is LyricsState.Loading -> {
-                    CircularProgressIndicator(
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .size(32.dp)
+                    ZmusicLoadingIndicator(
+                        size = 44.dp,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
                     )
                 }
                 is LyricsState.NotFound -> {
