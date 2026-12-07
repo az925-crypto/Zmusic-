@@ -2,7 +2,10 @@ package com.zaaam.Zmusic.ui.player
 
 import android.graphics.drawable.BitmapDrawable
 import android.util.Log
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode as AnimRepeatMode
 import androidx.compose.animation.core.Spring
@@ -12,6 +15,13 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -488,6 +498,7 @@ fun PlayerScreen(
                         label = "album_art_breath"
                     )
 
+                    val playerSlideEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -506,72 +517,108 @@ fun PlayerScreen(
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                             .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(26.dp))
                     ) {
-                        val thumb = song?.thumbnailUrl ?: ""
-                        if (thumb.isNotEmpty()) {
-                            // Zoom-crop 1.35x agar bar letterbox hitam 4:3 dari YouTube hilang bersih
-                            AsyncImage(
-                                model = thumb,
-                                contentDescription = "Album Art",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        scaleX = 1.35f
-                                        scaleY = 1.35f
-                                    }
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.MusicNote,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(64.dp)
-                            )
+                        AnimatedContent(
+                            targetState = song?.thumbnailUrl ?: "",
+                            transitionSpec = {
+                                (slideInHorizontally(
+                                    animationSpec = tween(280, easing = playerSlideEasing),
+                                    initialOffsetX = { it / 3 }
+                                ) + fadeIn(tween(200))) togetherWith
+                                    (slideOutHorizontally(
+                                        animationSpec = tween(240, easing = playerSlideEasing),
+                                        targetOffsetX = { -it / 3 }
+                                    ) + fadeOut(tween(180)))
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                            label = "player_art_slide"
+                        ) { thumb ->
+                            if (thumb.isNotEmpty()) {
+                                // Zoom-crop 1.35x agar bar letterbox hitam 4:3 dari YouTube hilang bersih
+                                AsyncImage(
+                                    model = thumb,
+                                    contentDescription = "Album Art",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            scaleX = 1.35f
+                                            scaleY = 1.35f
+                                        }
+                                )
+                            } else {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.MusicNote,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(64.dp)
+                                    )
+                                }
+                            }
                         }
                     }
 
                     Spacer(Modifier.height(22.dp))
 
-                    Text(
-                        text = song?.title ?: "Tidak ada lagu",
-                        fontSize = GlassType.headlineSize,
-                        fontWeight = FontWeight.Bold,
-                        color = GlassInk,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(4.dp))
-
-                    // ── Nama artis — clickable untuk Play Artist ───────────
-                    // Tap nama artis → app fetch semua lagu artis itu dari YouTube
-                    // lalu replace queue dan langsung putar.
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                enabled = song != null
-                            ) {
-                                song?.artist?.let { onNavigateToArtist(it) }
-                            }
-                    ) {
-                        Text(
-                            text      = song?.artist ?: "",
-                            style     = MaterialTheme.typography.bodyLarge,
-                            color     = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                        if (song != null) {
-                            Spacer(Modifier.width(4.dp))
-                            Icon(
-                                imageVector = Icons.Default.PersonSearch,
-                                contentDescription = "Lihat semua lagu artis",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                                modifier = Modifier.size(14.dp)
+                    AnimatedContent(
+                        targetState = song,
+                        contentKey = { it?.id ?: "empty" },
+                        transitionSpec = {
+                            (slideInHorizontally(
+                                animationSpec = tween(280, easing = playerSlideEasing),
+                                initialOffsetX = { it / 4 }
+                            ) + fadeIn(tween(200))) togetherWith
+                                (slideOutHorizontally(
+                                    animationSpec = tween(220, easing = playerSlideEasing),
+                                    targetOffsetX = { -it / 4 }
+                                ) + fadeOut(tween(160)))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = "player_meta_slide"
+                    ) { activeSong ->
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = activeSong?.title ?: "Tidak ada lagu",
+                                fontSize = GlassType.headlineSize,
+                                fontWeight = FontWeight.Bold,
+                                color = GlassInk,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
+                            Spacer(Modifier.height(4.dp))
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        enabled = activeSong != null
+                                    ) {
+                                        activeSong?.artist?.let { onNavigateToArtist(it) }
+                                    }
+                            ) {
+                                Text(
+                                    text      = activeSong?.artist ?: "",
+                                    style     = MaterialTheme.typography.bodyLarge,
+                                    color     = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                                if (activeSong != null) {
+                                    Spacer(Modifier.width(4.dp))
+                                    Icon(
+                                        imageVector = Icons.Default.PersonSearch,
+                                        contentDescription = "Lihat semua lagu artis",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -765,18 +812,33 @@ fun PlayerScreen(
             }
         }
 
-        // ── Fullscreen Lyrics (gaya mockup 02) ─────────────────────────────
+        // ── Fullscreen Lyrics (slide mulus dari bawah) ─────────────────────
         androidx.activity.compose.BackHandler(enabled = showFullLyrics) {
             showFullLyrics = false
         }
-        if (showFullLyrics && song != null) {
-            FullLyricsOverlay(
-                song            = song,
-                lyricsState     = lyricsState,
-                currentPosition = currentPosition,
-                accent          = accent,
-                onDismiss       = { showFullLyrics = false }
-            )
+        var cachedLyricsSong by remember { mutableStateOf(song) }
+        if (song != null) cachedLyricsSong = song
+        val lyricsSlideEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+        AnimatedVisibility(
+            visible = showFullLyrics && cachedLyricsSong != null,
+            enter = slideInVertically(
+                animationSpec = tween(340, easing = lyricsSlideEasing),
+                initialOffsetY = { it }
+            ) + fadeIn(tween(200)),
+            exit = slideOutVertically(
+                animationSpec = tween(280, easing = lyricsSlideEasing),
+                targetOffsetY = { it }
+            ) + fadeOut(tween(180))
+        ) {
+            cachedLyricsSong?.let { activeLyricsSong ->
+                FullLyricsOverlay(
+                    song            = activeLyricsSong,
+                    lyricsState     = lyricsState,
+                    currentPosition = currentPosition,
+                    accent          = accent,
+                    onDismiss       = { showFullLyrics = false }
+                )
+            }
         }
         }
     }

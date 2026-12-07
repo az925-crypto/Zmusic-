@@ -1,6 +1,11 @@
 package com.zaaam.Zmusic.ui.player
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -125,24 +130,41 @@ internal fun FullLyricsOverlay(
                             itemsIndexed(lyrics.synced) { index, line ->
                                 val isActive = index == activeIndex
                                 val isPast   = index < activeIndex
+                                val lineScale by animateFloatAsState(
+                                    targetValue = if (isActive) 1.04f else 0.96f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    ),
+                                    label = "lyric_scale"
+                                )
+                                val glowAlpha by animateFloatAsState(
+                                    targetValue = if (isActive) 0.22f else 0f,
+                                    animationSpec = tween(260),
+                                    label = "lyric_glow"
+                                )
 
-                                if (isActive) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .background(
-                                                Brush.radialGradient(
-                                                    colors = listOf(
-                                                        accent.glow.copy(alpha = 0.22f),
-                                                        Color.Transparent
-                                                    ),
-                                                    radius = 500f
-                                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .graphicsLayer {
+                                            scaleX = lineScale
+                                            scaleY = lineScale
+                                        }
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(
+                                            Brush.radialGradient(
+                                                colors = listOf(
+                                                    accent.glow.copy(alpha = glowAlpha),
+                                                    Color.Transparent
+                                                ),
+                                                radius = 500f
                                             )
-                                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
+                                        )
+                                        .padding(horizontal = 14.dp, vertical = if (isActive) 8.dp else 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isActive) {
                                         Text(
                                             text  = line.text.ifBlank { "—" },
                                             style = MaterialTheme.typography.headlineMedium.copy(
@@ -157,21 +179,23 @@ internal fun FullLyricsOverlay(
                                             fontWeight = FontWeight.Bold,
                                             textAlign  = TextAlign.Center
                                         )
+                                    } else {
+                                        val inactiveColor by animateColorAsState(
+                                            targetValue = if (isPast)
+                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                                            else
+                                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                                            animationSpec = tween(240),
+                                            label = "lyric_color"
+                                        )
+                                        Text(
+                                            text       = line.text.ifBlank { "—" },
+                                            style      = MaterialTheme.typography.headlineSmall,
+                                            color      = inactiveColor,
+                                            fontWeight = FontWeight.Medium,
+                                            textAlign  = TextAlign.Center
+                                        )
                                     }
-                                } else {
-                                    Text(
-                                        text  = line.text.ifBlank { "—" },
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        color = if (isPast)
-                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-                                        else
-                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
-                                        fontWeight = FontWeight.Medium,
-                                        textAlign  = TextAlign.Center,
-                                        modifier   = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 4.dp)
-                                    )
                                 }
                             }
                         }

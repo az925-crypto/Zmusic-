@@ -1,6 +1,17 @@
 package com.zaaam.Zmusic.ui.smartplaylist
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -204,12 +215,26 @@ private fun SmartPlaylistCard(
     onSongClick: (Song) -> Unit,
     onSongLongClick: (Song) -> Unit
 ) {
+    val borderColor by animateColorAsState(
+        targetValue = if (isExpanded) BluePrimary.copy(alpha = 0.35f) else CardBorder,
+        animationSpec = tween(220),
+        label = "sp_border"
+    )
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (isExpanded) 180f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "sp_chevron"
+    )
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(CardSurface)
-            .border(1.dp, if (isExpanded) BluePrimary.copy(alpha = 0.3f) else CardBorder, RoundedCornerShape(18.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(18.dp))
     ) {
         // ── Header row ────────────────────────────────────────────────────
         Row(
@@ -265,10 +290,12 @@ private fun SmartPlaylistCard(
             }
 
             Icon(
-                imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                imageVector = Icons.Default.ExpandMore,
                 contentDescription = null,
                 tint     = TextSecondary,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer { rotationZ = chevronRotation }
             )
         }
 
@@ -304,65 +331,78 @@ private fun SmartPlaylistCard(
             }
         }
 
-        // ── Expanded song list ──────────────────────────────────────────
-        if (isExpanded) {
-            HorizontalDivider(
-                color = CardBorder,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
-            playlist.songs.take(20).forEachIndexed { idx, song ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .combinedClickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication        = null,
-                            onClick           = { onSongClick(song) },
-                            onLongClick       = { onSongLongClick(song) }
-                        )
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text     = "${idx + 1}",
-                        fontSize = 11.sp,
-                        color    = TextSecondary,
-                        modifier = Modifier.width(20.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    AlbumArt(thumbnailUrl = song.thumbnailUrl, size = 40.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+        // ── Expanded song list (animasi buka/tutup mulus) ─────────────────
+        AnimatedVisibility(
+            visible = isExpanded,
+            enter = expandVertically(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            ) + fadeIn(tween(200)),
+            exit = shrinkVertically(
+                animationSpec = tween(220)
+            ) + fadeOut(tween(160))
+        ) {
+            Column {
+                HorizontalDivider(
+                    color = CardBorder,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+                playlist.songs.take(20).forEachIndexed { idx, song ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .combinedClickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication        = null,
+                                onClick           = { onSongClick(song) },
+                                onLongClick       = { onSongLongClick(song) }
+                            )
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text       = song.title,
-                            fontSize   = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color      = TextPrimary,
-                            maxLines   = 1,
-                            overflow   = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text     = song.artist,
+                            text     = "${idx + 1}",
                             fontSize = 11.sp,
                             color    = TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            modifier = Modifier.width(20.dp)
                         )
+                        Spacer(Modifier.width(8.dp))
+                        AlbumArt(thumbnailUrl = song.thumbnailUrl, size = 40.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text       = song.title,
+                                fontSize   = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color      = TextPrimary,
+                                maxLines   = 1,
+                                overflow   = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text     = song.artist,
+                                fontSize = 11.sp,
+                                color    = TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
+                if (playlist.songs.size > 20) {
+                    Text(
+                        text     = "+${playlist.songs.size - 20} lagu lainnya",
+                        fontSize = 11.sp,
+                        color    = TextSecondary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        textAlign = TextAlign.Center
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
             }
-            if (playlist.songs.size > 20) {
-                Text(
-                    text     = "+${playlist.songs.size - 20} lagu lainnya",
-                    fontSize = 11.sp,
-                    color    = TextSecondary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    textAlign = TextAlign.Center
-                )
-            }
-            Spacer(Modifier.height(8.dp))
         }
     }
 }

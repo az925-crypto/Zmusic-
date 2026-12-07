@@ -1,6 +1,13 @@
 package com.zaaam.Zmusic.ui.mood
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.graphicsLayer
+import com.zaaam.Zmusic.ui.glass.glassSpringClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -237,20 +244,34 @@ private fun MoodCard(
     onClick: () -> Unit
 ) {
     val colors = moodColors[mood] ?: listOf(Color.Gray, Color.DarkGray)
-    // Kartu Happy berwarna kuning cerah → pakai teks/ikon gelap agar kontras tajam
     val contentTint = if (mood == Mood.HAPPY) Color(0xFF1E1600) else Color.White.copy(alpha = 0.94f)
+    val selectedScale by animateFloatAsState(
+        targetValue = if (isSelected) 1.03f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "mood_card_scale"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isSelected) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.14f),
+        animationSpec = tween(200),
+        label = "mood_card_border"
+    )
 
     Card(
         modifier = Modifier
             .height(64.dp)
-            .clickable(onClick = onClick),
+            .graphicsLayer {
+                scaleX = selectedScale
+                scaleY = selectedScale
+            }
+            .glassSpringClickable(pressedScale = 0.93f, onClick = onClick),
         shape = RoundedCornerShape(14.dp),
         elevation = CardDefaults.cardElevation(
             defaultElevation = if (isSelected) 6.dp else 2.dp
         ),
-        border = if (isSelected) BorderStroke(
-            2.dp, MaterialTheme.colorScheme.primary
-        ) else null
+        border = BorderStroke(if (isSelected) 2.dp else 0.8.dp, borderColor)
     ) {
         Box(
             modifier = Modifier

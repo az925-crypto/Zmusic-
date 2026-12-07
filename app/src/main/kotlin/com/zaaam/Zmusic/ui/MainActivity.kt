@@ -12,14 +12,18 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.content.ContextCompat
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -169,6 +173,17 @@ val bottomNavItems = listOf(
     NavItem(Screen.Mood,    Icons.Default.Person,     Icons.Outlined.Person,     "Mood")
 )
 
+private val SmoothSlideEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+
+private fun tabIndexOf(route: String?): Int = when (route) {
+    Screen.Home.route    -> 0
+    Screen.Search.route  -> 1
+    Screen.Library.route -> 2
+    Screen.Stats.route   -> 3
+    Screen.Mood.route    -> 4
+    else                 -> -1
+}
+
 private val hideBottomBarRoutes = setOf(
     Screen.Player.route,
     Screen.About.route,
@@ -257,12 +272,140 @@ fun ZmusicApp() {
             modifier         = Modifier
                 .fillMaxSize()
                 .haze(hazeState),
-            // Transisi antar layar — bikin pindah tab/halaman terasa mulus,
-            // bukan ganti seketika (snap). Fade + zoom halus, senada dgn animasi navbar.
-            enterTransition    = { fadeIn(tween(280)) + scaleIn(initialScale = 0.96f, animationSpec = tween(280)) },
-            exitTransition     = { fadeOut(tween(180)) },
-            popEnterTransition = { fadeIn(tween(280)) + scaleIn(initialScale = 0.96f, animationSpec = tween(280)) },
-            popExitTransition  = { fadeOut(tween(180)) }
+            // Transisi geser (directional slide) mulus — tab geser kiri/kanan sesuai urutan,
+            // sub-halaman push/pop horizontal, dan Player slide vertikal dari bawah.
+            enterTransition = {
+                val fromRoute = initialState.destination.route
+                val toRoute   = targetState.destination.route
+                val fromTab   = tabIndexOf(fromRoute)
+                val toTab     = tabIndexOf(toRoute)
+
+                when {
+                    toRoute == Screen.Player.route -> {
+                        slideIntoContainer(
+                            towards = AnimatedContentTransitionScope.SlideDirection.Up,
+                            animationSpec = tween(340, easing = SmoothSlideEasing)
+                        ) + fadeIn(tween(180))
+                    }
+                    fromTab >= 0 && toTab >= 0 && fromTab != toTab -> {
+                        val dir = if (toTab > fromTab) {
+                            AnimatedContentTransitionScope.SlideDirection.Left
+                        } else {
+                            AnimatedContentTransitionScope.SlideDirection.Right
+                        }
+                        slideIntoContainer(
+                            towards = dir,
+                            animationSpec = tween(300, easing = SmoothSlideEasing)
+                        ) + fadeIn(tween(200))
+                    }
+                    else -> {
+                        slideIntoContainer(
+                            towards = AnimatedContentTransitionScope.SlideDirection.Left,
+                            animationSpec = tween(320, easing = SmoothSlideEasing)
+                        ) + fadeIn(tween(180))
+                    }
+                }
+            },
+            exitTransition = {
+                val fromRoute = initialState.destination.route
+                val toRoute   = targetState.destination.route
+                val fromTab   = tabIndexOf(fromRoute)
+                val toTab     = tabIndexOf(toRoute)
+
+                when {
+                    toRoute == Screen.Player.route -> {
+                        slideOutOfContainer(
+                            towards = AnimatedContentTransitionScope.SlideDirection.Up,
+                            animationSpec = tween(340, easing = SmoothSlideEasing),
+                            targetOffset = { it / 12 }
+                        ) + fadeOut(tween(300))
+                    }
+                    fromTab >= 0 && toTab >= 0 && fromTab != toTab -> {
+                        val dir = if (toTab > fromTab) {
+                            AnimatedContentTransitionScope.SlideDirection.Left
+                        } else {
+                            AnimatedContentTransitionScope.SlideDirection.Right
+                        }
+                        slideOutOfContainer(
+                            towards = dir,
+                            animationSpec = tween(300, easing = SmoothSlideEasing)
+                        ) + fadeOut(tween(220))
+                    }
+                    else -> {
+                        slideOutOfContainer(
+                            towards = AnimatedContentTransitionScope.SlideDirection.Left,
+                            animationSpec = tween(320, easing = SmoothSlideEasing),
+                            targetOffset = { it / 3 }
+                        ) + fadeOut(tween(240))
+                    }
+                }
+            },
+            popEnterTransition = {
+                val fromRoute = initialState.destination.route
+                val toRoute   = targetState.destination.route
+                val fromTab   = tabIndexOf(fromRoute)
+                val toTab     = tabIndexOf(toRoute)
+
+                when {
+                    fromRoute == Screen.Player.route -> {
+                        slideIntoContainer(
+                            towards = AnimatedContentTransitionScope.SlideDirection.Down,
+                            animationSpec = tween(300, easing = SmoothSlideEasing),
+                            initialOffset = { it / 12 }
+                        ) + fadeIn(tween(200))
+                    }
+                    fromTab >= 0 && toTab >= 0 && fromTab != toTab -> {
+                        val dir = if (toTab > fromTab) {
+                            AnimatedContentTransitionScope.SlideDirection.Left
+                        } else {
+                            AnimatedContentTransitionScope.SlideDirection.Right
+                        }
+                        slideIntoContainer(
+                            towards = dir,
+                            animationSpec = tween(300, easing = SmoothSlideEasing)
+                        ) + fadeIn(tween(200))
+                    }
+                    else -> {
+                        slideIntoContainer(
+                            towards = AnimatedContentTransitionScope.SlideDirection.Right,
+                            animationSpec = tween(300, easing = SmoothSlideEasing),
+                            initialOffset = { it / 3 }
+                        ) + fadeIn(tween(200))
+                    }
+                }
+            },
+            popExitTransition = {
+                val fromRoute = initialState.destination.route
+                val toRoute   = targetState.destination.route
+                val fromTab   = tabIndexOf(fromRoute)
+                val toTab     = tabIndexOf(toRoute)
+
+                when {
+                    fromRoute == Screen.Player.route -> {
+                        slideOutOfContainer(
+                            towards = AnimatedContentTransitionScope.SlideDirection.Down,
+                            animationSpec = tween(300, easing = SmoothSlideEasing)
+                        ) + fadeOut(tween(240))
+                    }
+                    fromTab >= 0 && toTab >= 0 && fromTab != toTab -> {
+                        val dir = if (toTab > fromTab) {
+                            AnimatedContentTransitionScope.SlideDirection.Left
+                        } else {
+                            AnimatedContentTransitionScope.SlideDirection.Right
+                        }
+                        slideOutOfContainer(
+                            towards = dir,
+                            animationSpec = tween(300, easing = SmoothSlideEasing)
+                        ) + fadeOut(tween(220))
+                    }
+                    else -> {
+                        slideOutOfContainer(
+                            towards = AnimatedContentTransitionScope.SlideDirection.Right,
+                            animationSpec = tween(300, easing = SmoothSlideEasing)
+                        ) + fadeOut(tween(220))
+                    }
+                }
+            }
         ) {
             composable(Screen.Home.route) {
                 val homeViewModel: HomeViewModel = hiltViewModel()
@@ -508,25 +651,45 @@ fun ZmusicApp() {
             }
         }
 
-        // Floating Liquid Glass overlay — di atas NavHost agar Haze benar-benar
-        // mem-blur konten yang mengalir di belakang GlassMiniPlayerBar & GlassTabBar.
-        if (!hideBottomBar) {
+        // Floating Liquid Glass overlay — slide mulus keluar/masuk saat buka Player/subpage
+        AnimatedVisibility(
+            visible = !hideBottomBar,
+            enter = slideInVertically(
+                animationSpec = tween(280, easing = SmoothSlideEasing),
+                initialOffsetY = { it }
+            ) + fadeIn(tween(200)),
+            exit = slideOutVertically(
+                animationSpec = tween(240, easing = SmoothSlideEasing),
+                targetOffsetY = { it }
+            ) + fadeOut(tween(160)),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
             Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
+                modifier = Modifier.navigationBarsPadding()
             ) {
-                if (song != null) {
-                    GlassMiniPlayerBar(
-                        currentSong       = song,
-                        isPlaying         = isPlaying,
-                        progress          = progress,
-                        onPlayPauseClick  = { playerViewModel.togglePlayPause() },
-                        onNextClick       = { playerViewModel.skipNext() },
-                        onPreviousClick   = { playerViewModel.skipPrevious() },
-                        onBarClick        = navigateToPlayer,
-                        hazeState         = hazeState
-                    )
+                AnimatedVisibility(
+                    visible = song != null,
+                    enter = slideInVertically(
+                        animationSpec = tween(260, easing = SmoothSlideEasing),
+                        initialOffsetY = { it / 2 }
+                    ) + fadeIn(tween(200)),
+                    exit = slideOutVertically(
+                        animationSpec = tween(200, easing = SmoothSlideEasing),
+                        targetOffsetY = { it / 2 }
+                    ) + fadeOut(tween(150))
+                ) {
+                    song?.let { activeSong ->
+                        GlassMiniPlayerBar(
+                            currentSong       = activeSong,
+                            isPlaying         = isPlaying,
+                            progress          = progress,
+                            onPlayPauseClick  = { playerViewModel.togglePlayPause() },
+                            onNextClick       = { playerViewModel.skipNext() },
+                            onPreviousClick   = { playerViewModel.skipPrevious() },
+                            onBarClick        = navigateToPlayer,
+                            hazeState         = hazeState
+                        )
+                    }
                 }
 
                 GlassTabBar(
@@ -534,6 +697,7 @@ fun ZmusicApp() {
                     hazeState = hazeState,
                     accent = tabAccent,
                     onItemClick = { route ->
+                        if (currentDestination?.route == route) return@GlassTabBar
                         val screen = bottomNavItems.firstOrNull { it.screen.route == route }?.screen
                             ?: Screen.Home
                         navController.navigate(screen.route) {

@@ -1,8 +1,14 @@
 package com.zaaam.Zmusic.ui.search
 
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -195,11 +201,23 @@ fun SearchScreen(
             }
         )
 
-        // ── State Content ──────────────────────────────────────────────────
-        // Crossfade: perpindahan loading → hasil/empty/error nggak lagi nyentak.
-        Crossfade(
+        // ── State Content (transisi geser mulus antar Idle / Loading / Hasil) ──
+        val searchSlideEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+        AnimatedContent(
             targetState   = state,
-            animationSpec = tween(250),
+            contentKey    = { it::class.simpleName },
+            transitionSpec = {
+                val toIdle = targetState is SearchState.Idle
+                val offsetFactor = if (toIdle) -1 else 1
+                (slideInHorizontally(
+                    animationSpec = tween(280, easing = searchSlideEasing),
+                    initialOffsetX = { (it / 5) * offsetFactor }
+                ) + fadeIn(tween(200))) togetherWith
+                    (slideOutHorizontally(
+                        animationSpec = tween(220, easing = searchSlideEasing),
+                        targetOffsetX = { -(it / 5) * offsetFactor }
+                    ) + fadeOut(tween(160)))
+            },
             modifier      = Modifier.weight(1f).fillMaxWidth(),
             label         = "searchState"
         ) { s ->

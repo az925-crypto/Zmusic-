@@ -4,6 +4,8 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -14,24 +16,30 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -71,10 +79,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -118,7 +127,9 @@ private val coverGradients = listOf(
     Brush.linearGradient(listOf(Color(0xFF43E97B), Color(0xFF38F9D7))),
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val LibrarySlideEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun LibraryScreen(
     viewModel: LibraryViewModel,
@@ -132,13 +143,19 @@ fun LibraryScreen(
     val downloadedSongs by viewModel.downloadedSongs.collectAsState()
     var showCreateDialog    by remember { mutableStateOf(false) }
     var newPlaylistName     by remember { mutableStateOf("") }
-    var selectedTab         by remember { mutableIntStateOf(0) }
+    val pagerState          = rememberPagerState(pageCount = { 3 })
+    val coroutineScope      = rememberCoroutineScope()
+    val selectedTab         = pagerState.currentPage
     var fabExpanded         by remember { mutableStateOf(false) }
     var showJsonIoDialog    by remember { mutableStateOf(false) }
     var showExportPicker    by remember { mutableStateOf(false) }   // dialog pilih playlist
     var showSpotifyDialog   by remember { mutableStateOf(false) }
     var spotifyInput        by remember { mutableStateOf("") }
     val spotifyImportState  by viewModel.spotifyImportState.collectAsState()
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab != 0) fabExpanded = false
+    }
 
     // ── File picker untuk Import ───────────────────────────────────────────
     val importLauncher = rememberLauncherForActivityResult(
@@ -196,57 +213,92 @@ fun LibraryScreen(
                 )
             }
 
-            // ── Segmented control = GlassPanel pill ──────────────────────────
+            // ── Segmented control = GlassPanel pill dengan indikator geser mulus ──
+            val tabs = remember { listOf("Playlist", "Tersimpan", "Smart") }
             GlassPanel(
                 hazeState = hazeState,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                shape = RoundedCornerShape(999.dp),
                 modifier = Modifier
                     .padding(horizontal = 20.dp, vertical = 10.dp)
                     .fillMaxWidth()
             ) {
-                Row(modifier = Modifier.fillMaxWidth().padding(4.dp)) {
-                    listOf("Playlist", "Tersimpan", "Smart").forEachIndexed { index, title ->
-                        val isSelected = selectedTab == index
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (isSelected)
-                                        Brush.linearGradient(listOf(TextPrimary, TextPrimary))
-                                    else
-                                        Brush.linearGradient(
-                                            listOf(Color.Transparent, Color.Transparent)
-                                        )
-                                )
-                                .clickable { selectedTab = index }
-                                .padding(vertical = 9.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                verticalAlignment    = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Text(
-                                    text       = title,
-                                    fontSize   = 13.sp,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color      = if (isSelected) ScreenBg else TextSecondary
-                                )
-                                if (index == 1 && downloadedSongs.isNotEmpty()) {
-                                    Spacer(Modifier.width(5.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(BluePrimary.copy(alpha = 0.18f))
-                                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .padding(4.dp)
+                ) {
+                    val segmentWidth = maxWidth / tabs.size
+                    val pageProgress = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                        .coerceIn(0f, (tabs.size - 1).toFloat())
+
+                    // Kapsul aktif yang ikut bergeser 60fps mengikuti tap & swipe jari
+                    Box(
+                        modifier = Modifier
+                            .offset(x = segmentWidth * pageProgress)
+                            .width(segmentWidth)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(TextPrimary)
+                    )
+
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        tabs.forEachIndexed { index, title ->
+                            val isSelected = selectedTab == index
+                            val textColor by animateColorAsState(
+                                targetValue = if (isSelected) ScreenBg else TextSecondary,
+                                animationSpec = tween(200),
+                                label = "lib_tab_text_$index"
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
                                     ) {
-                                        Text(
-                                            text       = "${downloadedSongs.size}",
-                                            fontSize   = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color      = BluePrimary
-                                        )
+                                        coroutineScope.launch {
+                                            pagerState.animateScrollToPage(
+                                                page = index,
+                                                animationSpec = tween(
+                                                    durationMillis = 300,
+                                                    easing = LibrarySlideEasing
+                                                )
+                                            )
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Text(
+                                        text       = title,
+                                        fontSize   = 13.sp,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color      = textColor
+                                    )
+                                    if (index == 1 && downloadedSongs.isNotEmpty()) {
+                                        Spacer(Modifier.width(5.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (isSelected) ScreenBg.copy(alpha = 0.16f)
+                                                    else BluePrimary.copy(alpha = 0.18f)
+                                                )
+                                                .padding(horizontal = 6.dp, vertical = 1.dp)
+                                        ) {
+                                            Text(
+                                                text       = "${downloadedSongs.size}",
+                                                fontSize   = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color      = if (isSelected) ScreenBg else BluePrimary
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -255,73 +307,81 @@ fun LibraryScreen(
                 }
             }
 
-            // ── Tab Content ────────────────────────────────────────────────
-            when (selectedTab) {
-                0 -> Column {
-                    if (playlists.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            playlists.take(2).forEachIndexed { i, pinned ->
-                                GlassPanel(
-                                    hazeState = hazeState,
-                                    shape = RoundedCornerShape(16.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .glassSpringClickable { onPlaylistClick(pinned.id) }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+            // ── Tab Content: HorizontalPager geser kiri/kanan mulus ────────
+            HorizontalPager(
+                state = pagerState,
+                beyondViewportPageCount = 1,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) { page ->
+                when (page) {
+                    0 -> Column(modifier = Modifier.fillMaxSize()) {
+                        if (playlists.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                playlists.take(2).forEachIndexed { i, pinned ->
+                                    GlassPanel(
+                                        hazeState = hazeState,
+                                        shape = RoundedCornerShape(16.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .glassSpringClickable { onPlaylistClick(pinned.id) }
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(42.dp)
-                                                .clip(RoundedCornerShape(11.dp))
-                                                .background(coverGradients[i % coverGradients.size]),
-                                            contentAlignment = Alignment.Center
+                                        Row(
+                                            modifier = Modifier.padding(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Icon(
-                                                Icons.Default.MusicNote,
-                                                contentDescription = null,
-                                                tint = Color.White.copy(alpha = 0.92f),
-                                                modifier = Modifier.size(20.dp)
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(42.dp)
+                                                    .clip(RoundedCornerShape(11.dp))
+                                                    .background(coverGradients[i % coverGradients.size]),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.MusicNote,
+                                                    contentDescription = null,
+                                                    tint = Color.White.copy(alpha = 0.92f),
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                            Spacer(Modifier.width(10.dp))
+                                            Text(
+                                                text       = pinned.name,
+                                                fontSize   = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color      = TextPrimary,
+                                                maxLines   = 1,
+                                                overflow   = TextOverflow.Ellipsis
                                             )
                                         }
-                                        Spacer(Modifier.width(10.dp))
-                                        Text(
-                                            text       = pinned.name,
-                                            fontSize   = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color      = TextPrimary,
-                                            maxLines   = 1,
-                                            overflow   = TextOverflow.Ellipsis
-                                        )
                                     }
                                 }
+                                if (playlists.size == 1) Spacer(Modifier.weight(1f))
                             }
-                            if (playlists.size == 1) Spacer(Modifier.weight(1f))
                         }
+                        PlaylistTab(
+                            playlists        = playlists,
+                            hazeState        = hazeState,
+                            onPlaylistClick  = onPlaylistClick,
+                            onDeletePlaylist = { viewModel.deletePlaylist(it) }
+                        )
                     }
-                    PlaylistTab(
-                        playlists        = playlists,
-                        hazeState        = hazeState,
-                        onPlaylistClick  = onPlaylistClick,
-                        onDeletePlaylist = { viewModel.deletePlaylist(it) }
+                    1 -> DownloadedTab(
+                        songs            = downloadedSongs,
+                        onSongClick      = { song -> onSongClick(song, downloadedSongs) },
+                        onSongLongClick  = onSongLongClick,
+                        onDeleteDownload = { viewModel.deleteDownload(it) }
+                    )
+                    2 -> SmartPlaylistEntryTab(
+                        onNavigate = onNavigateToSmartPlaylist
                     )
                 }
-                1 -> DownloadedTab(
-                    songs            = downloadedSongs,
-                    onSongClick      = { song -> onSongClick(song, downloadedSongs) },
-                    onSongLongClick  = onSongLongClick,
-                    onDeleteDownload = { viewModel.deleteDownload(it) }
-                )
-                2 -> SmartPlaylistEntryTab(
-                    onNavigate = onNavigateToSmartPlaylist
-                )
             }
         }
 
@@ -342,8 +402,25 @@ fun LibraryScreen(
             )
         }
 
-        // ── Unified + Glass Speed-Dial FAB ───────────────────────────────
-        if (selectedTab == 0) {
+        // ── Unified + Glass Speed-Dial FAB (animasi mulus saat pindah tab) ─
+        AnimatedVisibility(
+            visible = selectedTab == 0,
+            enter = scaleIn(
+                initialScale = 0.7f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                )
+            ) + fadeIn(tween(180)),
+            exit = scaleOut(
+                targetScale = 0.7f,
+                animationSpec = tween(160)
+            ) + fadeOut(tween(140)),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 20.dp, bottom = 108.dp)
+                .navigationBarsPadding()
+        ) {
             val fabRotation by animateFloatAsState(
                 targetValue = if (fabExpanded) 45f else 0f,
                 animationSpec = spring(
@@ -353,10 +430,6 @@ fun LibraryScreen(
                 label = "fab_rotation"
             )
             Column(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 20.dp, bottom = 108.dp)
-                    .navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.End
             ) {
@@ -440,13 +513,13 @@ fun LibraryScreen(
             }
         }
 
-        // ── Frosted Liquid Glass Sheet: Import dari Spotify ──────────────
+        // ── Frosted Liquid Glass Sheet: Import dari Spotify (slide dari bawah) ──
+        val isImporting = spotifyImportState is SpotifyImportUiState.Importing
         AnimatedVisibility(
             visible = showSpotifyDialog,
-            enter = fadeIn(tween(180)),
-            exit = fadeOut(tween(150))
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(180))
         ) {
-            val isImporting = spotifyImportState is SpotifyImportUiState.Importing
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -459,24 +532,36 @@ fun LibraryScreen(
                             showSpotifyDialog = false
                             viewModel.resetSpotifyImportState()
                         }
-                    },
-                contentAlignment = Alignment.BottomCenter
+                    }
+            )
+        }
+        AnimatedVisibility(
+            visible = showSpotifyDialog,
+            enter = slideInVertically(
+                animationSpec = tween(320, easing = LibrarySlideEasing),
+                initialOffsetY = { it }
+            ) + fadeIn(tween(200)),
+            exit = slideOutVertically(
+                animationSpec = tween(250, easing = LibrarySlideEasing),
+                targetOffsetY = { it }
+            ) + fadeOut(tween(160)),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            GlassPanel(
+                hazeState = hazeState,
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                containerColor = Color(0xFF14111D).copy(alpha = 0.88f),
+                borderColor = Color.White.copy(alpha = 0.16f),
+                borderWidth = 1.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .imePadding()
+                    .navigationBarsPadding()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { /* consume click inside sheet */ }
             ) {
-                GlassPanel(
-                    hazeState = hazeState,
-                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                    containerColor = Color(0xFF14111D).copy(alpha = 0.88f),
-                    borderColor = Color.White.copy(alpha = 0.16f),
-                    borderWidth = 1.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .imePadding()
-                        .navigationBarsPadding()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { /* consume click inside sheet */ }
-                ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -677,7 +762,6 @@ fun LibraryScreen(
                         }
                     }
                 }
-            }
         }
 
         // ── Dialog Import / Export JSON ──────────────────────────────────

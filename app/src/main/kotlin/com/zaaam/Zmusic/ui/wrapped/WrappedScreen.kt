@@ -1,6 +1,8 @@
 package com.zaaam.Zmusic.ui.wrapped
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -8,7 +10,11 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -156,36 +162,62 @@ fun WrappedScreen(
                 }
             )
 
-            when (val s = state) {
-                is WrappedState.Loading -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        ZmusicLoadingIndicator(size = 60.dp)
-                    }
-                }
-                is WrappedState.Empty -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                Icons.Default.MusicNote, null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(64.dp)
-                            )
-                            Spacer(Modifier.height(16.dp))
-                            Text(
-                                "Belum cukup data",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                "Dengarkan lebih banyak musik\nuntuk melihat rekap kamu!",
-                                textAlign = TextAlign.Center,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 32.dp)
-                            )
+            val wrappedSlideEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+            AnimatedContent(
+                targetState = mode to state,
+                contentKey = { (m, st) -> "$m:${st::class.simpleName}" },
+                transitionSpec = {
+                    val movingRight = initialState.first == "monthly" && targetState.first == "yearly"
+                    val movingLeft  = initialState.first == "yearly" && targetState.first == "monthly"
+                    when {
+                        movingRight -> {
+                            (slideInHorizontally(tween(300, easing = wrappedSlideEasing)) { it } + fadeIn(tween(200))) togetherWith
+                                (slideOutHorizontally(tween(300, easing = wrappedSlideEasing)) { -it } + fadeOut(tween(200)))
+                        }
+                        movingLeft -> {
+                            (slideInHorizontally(tween(300, easing = wrappedSlideEasing)) { -it } + fadeIn(tween(200))) togetherWith
+                                (slideOutHorizontally(tween(300, easing = wrappedSlideEasing)) { it } + fadeOut(tween(200)))
+                        }
+                        else -> {
+                            (slideInHorizontally(tween(260, easing = wrappedSlideEasing)) { it / 6 } + fadeIn(tween(200))) togetherWith
+                                (slideOutHorizontally(tween(220, easing = wrappedSlideEasing)) { -it / 6 } + fadeOut(tween(160)))
                         }
                     }
+                },
+                modifier = Modifier.fillMaxSize(),
+                label = "wrapped_mode_slide"
+            ) { (_, s) ->
+                when (s) {
+                    is WrappedState.Loading -> {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            ZmusicLoadingIndicator(size = 60.dp)
+                        }
+                    }
+                    is WrappedState.Empty -> {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    Icons.Default.MusicNote, null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(64.dp)
+                                )
+                                Spacer(Modifier.height(16.dp))
+                                Text(
+                                    "Belum cukup data",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    "Dengarkan lebih banyak musik\nuntuk melihat rekap kamu!",
+                                    textAlign = TextAlign.Center,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 32.dp)
+                                )
+                            }
+                        }
+                    }
+                    is WrappedState.Ready -> WrappedContent(data = s.data)
                 }
-                is WrappedState.Ready  -> WrappedContent(data = s.data)
             }
         }
     }
