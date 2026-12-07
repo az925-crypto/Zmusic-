@@ -25,7 +25,14 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -357,6 +364,31 @@ fun PlayerScreen(
         }
     }
 
+    // ── Swipe Gesture states (Swipe Down dismiss + Swipe Left/Right album art) ──
+    val density = LocalDensity.current
+    val artSwipeThresholdPx = with(density) { 72.dp.toPx() }
+    val artMaxDragPx = with(density) { 140.dp.toPx() }
+    val dismissThresholdPx = with(density) { 108.dp.toPx() }
+
+    var artDragX by remember { mutableFloatStateOf(0f) }
+    var isDraggingArt by remember { mutableStateOf(false) }
+    var trackSlideDir by remember { mutableIntStateOf(1) } // +1 = next, -1 = previous
+
+    var dismissDragY by remember { mutableFloatStateOf(0f) }
+    var isDraggingDismiss by remember { mutableStateOf(false) }
+    val animatedDismissY by animateFloatAsState(
+        targetValue = dismissDragY,
+        animationSpec = if (isDraggingDismiss) {
+            spring(stiffness = Spring.StiffnessHigh)
+        } else {
+            spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium
+            )
+        },
+        label = "player_dismiss_y"
+    )
+
     // ── Main Content — Liquid Glass: AmbientBackground dari lagu aktif ──────
     // Artwork full-bleed jadi sumber ambient, platter SATU GlassPanel ngambang.
     AmbientBackground(
@@ -364,18 +396,58 @@ fun PlayerScreen(
         topCoverage = 0.6f,
         hazeState = hazeState
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    translationY = animatedDismissY.coerceAtLeast(0f)
+                }
+        ) {
         Scaffold(
             containerColor = Color.Transparent,
             topBar = {
-                // ── Top bar dengan statusBarsPadding agar tidak nabrak jam/baterai ──
-                Row(
+                // ── Top bar dengan statusBarsPadding + swipe-down handle ──
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures(
+                                onDragStart = { isDraggingDismiss = true },
+                                onVerticalDrag = { _, dragAmount ->
+                                    dismissDragY = (dismissDragY + dragAmount).coerceAtLeast(0f)
+                                },
+                                onDragEnd = {
+                                    isDraggingDismiss = false
+                                    if (dismissDragY >= dismissThresholdPx) {
+                                        dismissDragY = 0f
+                                        onNavigateBack()
+                                    } else {
+                                        dismissDragY = 0f
+                                    }
+                                },
+                                onDragCancel = {
+                                    isDraggingDismiss = false
+                                    dismissDragY = 0f
+                                }
+                            )
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    Spacer(Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(38.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.24f))
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
                             Icons.Default.KeyboardArrowDown, "Kembali",
@@ -476,6 +548,7 @@ fun PlayerScreen(
                         }
                     }
                 }
+                }
             },
             snackbarHost = { SnackbarHost(snackbarHostState) }
         ) { paddingValues ->
@@ -499,13 +572,54 @@ fun PlayerScreen(
                     )
 
                     val playerSlideEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+                    val animatedArtDragX by animateFloatAsState(
+                        targetValue = artDragX,
+                        animationSpec = if (isDraggingArt) {
+                            spring(stiffness = Spring.StiffnessHigh)
+                        } else {
+                            spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            )
+                        },
+                        label = "player_art_drag_x"
+                    )
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(282.dp)
+                            .pointerInput(song?.id) {
+                                detectHorizontalDragGestures(
+                                    onDragStart = { isDraggingArt = true },
+                                    onHorizontalDrag = { _, dragAmount ->
+                                        artDragX = (artDragX + dragAmount * 0.85f)
+                                            .coerceIn(-artMaxDragPx, artMaxDragPx)
+                                    },
+                                    onDragEnd = {
+                                        when {
+                                            artDragX <= -artSwipeThresholdPx -> {
+                                                trackSlideDir = 1
+                                                viewModel.skipNext()
+                                            }
+                                            artDragX >= artSwipeThresholdPx -> {
+                                                trackSlideDir = -1
+                                                viewModel.skipPrevious()
+                                            }
+                                        }
+                                        isDraggingArt = false
+                                        artDragX = 0f
+                                    },
+                                    onDragCancel = {
+                                        isDraggingArt = false
+                                        artDragX = 0f
+                                    }
+                                )
+                            }
                             .graphicsLayer {
                                 scaleX = artBreathScale
                                 scaleY = artBreathScale
+                                translationX = animatedArtDragX
+                                rotationZ = (animatedArtDragX / 40f).coerceIn(-6.5f, 6.5f)
                             }
                             .shadow(
                                 elevation = 48.dp,
@@ -520,13 +634,14 @@ fun PlayerScreen(
                         AnimatedContent(
                             targetState = song?.thumbnailUrl ?: "",
                             transitionSpec = {
+                                val dir = trackSlideDir
                                 (slideInHorizontally(
                                     animationSpec = tween(280, easing = playerSlideEasing),
-                                    initialOffsetX = { it / 3 }
+                                    initialOffsetX = { (it / 2) * dir }
                                 ) + fadeIn(tween(200))) togetherWith
                                     (slideOutHorizontally(
                                         animationSpec = tween(240, easing = playerSlideEasing),
-                                        targetOffsetX = { -it / 3 }
+                                        targetOffsetX = { -(it / 2) * dir }
                                     ) + fadeOut(tween(180)))
                             },
                             modifier = Modifier.fillMaxSize(),
@@ -564,13 +679,14 @@ fun PlayerScreen(
                         targetState = song,
                         contentKey = { it?.id ?: "empty" },
                         transitionSpec = {
+                            val dir = trackSlideDir
                             (slideInHorizontally(
                                 animationSpec = tween(280, easing = playerSlideEasing),
-                                initialOffsetX = { it / 4 }
+                                initialOffsetX = { (it / 4) * dir }
                             ) + fadeIn(tween(200))) togetherWith
                                 (slideOutHorizontally(
                                     animationSpec = tween(220, easing = playerSlideEasing),
-                                    targetOffsetX = { -it / 4 }
+                                    targetOffsetX = { -(it / 4) * dir }
                                 ) + fadeOut(tween(160)))
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -725,7 +841,10 @@ fun PlayerScreen(
                                        else GlassInk
                             )
                         }
-                        IconButton(onClick = { viewModel.skipPrevious() }) {
+                        IconButton(onClick = {
+                            trackSlideDir = -1
+                            viewModel.skipPrevious()
+                        }) {
                             Icon(Icons.Default.SkipPrevious, "Previous", modifier = Modifier.size(32.dp), tint = GlassInk)
                         }
                         Box(
@@ -743,7 +862,10 @@ fun PlayerScreen(
                                 )
                             }
                         }
-                        IconButton(onClick = { viewModel.skipNext() }) {
+                        IconButton(onClick = {
+                            trackSlideDir = 1
+                            viewModel.skipNext()
+                        }) {
                             Icon(Icons.Default.SkipNext, "Next", modifier = Modifier.size(32.dp), tint = GlassInk)
                         }
                         IconButton(onClick = { viewModel.toggleRepeat() }) {

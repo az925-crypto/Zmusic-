@@ -1,6 +1,7 @@
 package com.zaaam.Zmusic.ui
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -53,6 +54,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Notifications
@@ -90,14 +92,20 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.zaaam.Zmusic.data.UpdateCheckState
+import com.zaaam.Zmusic.data.UpdateChecker
 import com.zaaam.Zmusic.model.Song
 import com.zaaam.Zmusic.ui.about.AboutScreen
 import com.zaaam.Zmusic.ui.about.DevScreen
 import com.zaaam.Zmusic.ui.artist.ArtistScreen
 import com.zaaam.Zmusic.ui.artist.ArtistViewModel
 import com.zaaam.Zmusic.ui.glass.GlassMiniPlayerBar
+import com.zaaam.Zmusic.ui.glass.GlassPanel
 import com.zaaam.Zmusic.ui.glass.GlassTabBar
+import com.zaaam.Zmusic.ui.glass.glassSpringClickable
 import com.zaaam.Zmusic.ui.glass.rememberExtractedAccent
+import androidx.compose.ui.graphics.Brush
+import javax.inject.Inject
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
 import com.zaaam.Zmusic.ui.equalizer.EqualizerScreen
@@ -205,6 +213,8 @@ private val subPageRoutes = setOf(
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
 
+    @Inject lateinit var updateChecker: UpdateChecker
+
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { /* hasil izin notifikasi ditangani sistem */ }
@@ -225,20 +235,27 @@ class MainActivity : AppCompatActivity() {
 
         setContent {
             ZmusicTheme {
-                ZmusicApp()
+                ZmusicApp(updateChecker = updateChecker)
             }
         }
     }
 }
 
 @Composable
-fun ZmusicApp() {
+fun ZmusicApp(updateChecker: UpdateChecker) {
     val navController    = rememberNavController()
     val playerViewModel  : PlayerViewModel  = hiltViewModel()
     val libraryViewModel : LibraryViewModel = hiltViewModel()
     val context          = LocalContext.current
     // Liquid Glass: satu HazeState di level Scaffold — sumber blur untuk nav + miniplayer
     val hazeState = remember { HazeState() }
+
+    // Auto cek update dari GitHub Releases sekali per sesi (non-blocking)
+    val updateState by updateChecker.state.collectAsState()
+    var updateDismissed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        updateChecker.checkForUpdate(force = false)
+    }
 
     val currentQueue by playerViewModel.queueManager.queue.collectAsState()
     val currentIndex by playerViewModel.queueManager.currentIndex.collectAsState()
@@ -709,6 +726,161 @@ fun ZmusicApp() {
                         }
                     }
                 )
+            }
+        }
+
+        // ── Auto Update Liquid Glass Sheet (GitHub Releases) ───────────────
+        val availableUpdate = (updateState as? UpdateCheckState.UpdateAvailable)?.info
+        val showUpdateSheet = availableUpdate != null && !updateDismissed
+        AnimatedVisibility(
+            visible = showUpdateSheet,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(180))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.56f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { updateDismissed = true }
+            )
+        }
+        AnimatedVisibility(
+            visible = showUpdateSheet,
+            enter = slideInVertically(
+                animationSpec = tween(320, easing = SmoothSlideEasing),
+                initialOffsetY = { it }
+            ) + fadeIn(tween(200)),
+            exit = slideOutVertically(
+                animationSpec = tween(250, easing = SmoothSlideEasing),
+                targetOffsetY = { it }
+            ) + fadeOut(tween(160)),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            availableUpdate?.let { info ->
+                GlassPanel(
+                    hazeState = hazeState,
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    containerColor = Color(0xFF14111D).copy(alpha = 0.90f),
+                    borderColor = Color.White.copy(alpha = 0.16f),
+                    borderWidth = 1.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { /* consume */ }
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 22.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .width(40.dp)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.24f))
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(Color(0xFF8E59F8), Color(0xFFFF4D8D))
+                                        )
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.SystemUpdate,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Pembaruan Zmusic ${info.tagName}",
+                                    color = Color(0xFFF5F5F7),
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Versi terbaru tersedia di GitHub Releases",
+                                    color = Color(0xFFA0A0A8),
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                        Text(
+                            text = info.releaseNotes.take(280),
+                            color = Color(0xFFD6D2E4),
+                            fontSize = 13.sp,
+                            maxLines = 5,
+                            lineHeight = 19.sp
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp, bottom = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .glassSpringClickable { updateDismissed = true }
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                                    .padding(vertical = 13.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Nanti",
+                                    color = Color(0xFFF5F5F7),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1.35f)
+                                    .glassSpringClickable {
+                                        updateDismissed = true
+                                        try {
+                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl))
+                                            context.startActivity(intent)
+                                        } catch (_: Exception) { }
+                                    }
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(Color(0xFFB64BFF), Color(0xFFFF4D8D))
+                                        )
+                                    )
+                                    .padding(vertical = 13.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Unduh Update",
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
         }

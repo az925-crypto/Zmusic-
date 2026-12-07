@@ -2,13 +2,16 @@ package com.zaaam.Zmusic.ui.glass
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,10 +32,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zaaam.Zmusic.model.Song
@@ -42,7 +52,8 @@ import dev.chrisbanes.haze.HazeState
 private val MiniPlayerSlideEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 /**
- * GlassMiniPlayerBar — platter kecil di atas nav dengan transisi geser mulus saat ganti lagu.
+ * GlassMiniPlayerBar — platter kecil di atas nav dengan swipe kiri/kanan ganti lagu
+ * dan transisi geser mulus mengikuti arah swipe.
  */
 @Composable
 fun GlassMiniPlayerBar(
@@ -56,6 +67,27 @@ fun GlassMiniPlayerBar(
     modifier: Modifier = Modifier,
     onPreviousClick: () -> Unit = {}
 ) {
+    val density = LocalDensity.current
+    val swipeThresholdPx = with(density) { 64.dp.toPx() }
+    val maxDragPx = with(density) { 96.dp.toPx() }
+
+    var dragOffsetX by remember { mutableFloatStateOf(0f) }
+    var isDragging by remember { mutableIntStateOf(0) }
+    var slideDirection by remember { mutableIntStateOf(1) } // +1 = next, -1 = previous
+
+    val animatedDragX by animateFloatAsState(
+        targetValue = dragOffsetX,
+        animationSpec = if (isDragging > 0) {
+            spring(stiffness = Spring.StiffnessHigh)
+        } else {
+            spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium
+            )
+        },
+        label = "mini_drag_x"
+    )
+
     val smoothProgress by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
         animationSpec = tween(250),
@@ -68,6 +100,32 @@ fun GlassMiniPlayerBar(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = GlassS8, vertical = GlassS4)
+            .pointerInput(currentSong.id) {
+                detectHorizontalDragGestures(
+                    onDragStart = { isDragging = 1 },
+                    onHorizontalDrag = { _, dragAmount ->
+                        dragOffsetX = (dragOffsetX + dragAmount * 0.72f).coerceIn(-maxDragPx, maxDragPx)
+                    },
+                    onDragEnd = {
+                        when {
+                            dragOffsetX <= -swipeThresholdPx -> {
+                                slideDirection = 1
+                                onNextClick()
+                            }
+                            dragOffsetX >= swipeThresholdPx -> {
+                                slideDirection = -1
+                                onPreviousClick()
+                            }
+                        }
+                        isDragging = 0
+                        dragOffsetX = 0f
+                    },
+                    onDragCancel = {
+                        isDragging = 0
+                        dragOffsetX = 0f
+                    }
+                )
+            }
             .glassSpringClickable(pressedScale = 0.98f, onClick = onBarClick)
     ) {
         Column(
@@ -81,16 +139,21 @@ fun GlassMiniPlayerBar(
                     targetState = currentSong,
                     contentKey = { it.id },
                     transitionSpec = {
+                        val dir = slideDirection
                         (slideInHorizontally(
                             animationSpec = tween(260, easing = MiniPlayerSlideEasing),
-                            initialOffsetX = { it / 3 }
+                            initialOffsetX = { (it / 3) * dir }
                         ) + fadeIn(tween(200))) togetherWith
                             (slideOutHorizontally(
                                 animationSpec = tween(220, easing = MiniPlayerSlideEasing),
-                                targetOffsetX = { -it / 3 }
+                                targetOffsetX = { -(it / 3) * dir }
                             ) + fadeOut(tween(160)))
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .graphicsLayer {
+                            translationX = animatedDragX
+                        },
                     label = "mini_song_slide"
                 ) { song ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -118,7 +181,10 @@ fun GlassMiniPlayerBar(
                         }
                     }
                 }
-                IconButton(onClick = onPreviousClick) {
+                IconButton(onClick = {
+                    slideDirection = -1
+                    onPreviousClick()
+                }) {
                     Icon(
                         imageVector = Icons.Default.SkipPrevious,
                         contentDescription = "Sebelumnya",
@@ -134,7 +200,10 @@ fun GlassMiniPlayerBar(
                         modifier = Modifier.size(GlassS24)
                     )
                 }
-                IconButton(onClick = onNextClick) {
+                IconButton(onClick = {
+                    slideDirection = 1
+                    onNextClick()
+                }) {
                     Icon(
                         imageVector = Icons.Default.SkipNext,
                         contentDescription = "Berikutnya",

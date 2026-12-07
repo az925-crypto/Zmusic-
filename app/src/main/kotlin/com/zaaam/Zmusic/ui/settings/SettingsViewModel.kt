@@ -9,6 +9,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.zaaam.Zmusic.data.SettingsRepository
+import com.zaaam.Zmusic.data.UpdateCheckState
+import com.zaaam.Zmusic.data.UpdateChecker
 import com.zaaam.Zmusic.service.FloatingPlayerService
 import com.zaaam.Zmusic.util.AudioDownloadManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -24,13 +26,21 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     application: Application,
     private val settingsRepository: SettingsRepository,
-    private val downloadManager: AudioDownloadManager
+    private val downloadManager: AudioDownloadManager,
+    private val updateChecker: UpdateChecker
 ) : AndroidViewModel(application) {
 
     val floatingBubbleEnabled: StateFlow<Boolean> =
         settingsRepository.floatingBubbleEnabled
 
     val maxCacheMb: StateFlow<Int> = settingsRepository.maxCacheMb
+
+    val crossfadeSeconds: StateFlow<Int> = settingsRepository.crossfadeSeconds
+
+    val volumeNormalizationEnabled: StateFlow<Boolean> =
+        settingsRepository.volumeNormalizationEnabled
+
+    val updateState: StateFlow<UpdateCheckState> = updateChecker.state
 
     private val _storageUsedLabel = MutableStateFlow("0 MB")
     val storageUsedLabel: StateFlow<String> = _storageUsedLabel.asStateFlow()
@@ -59,6 +69,29 @@ class SettingsViewModel @Inject constructor(
 
     fun setMaxCacheMb(mb: Int) {
         settingsRepository.setMaxCacheMb(mb)
+    }
+
+    fun setCrossfadeSeconds(seconds: Int) {
+        settingsRepository.setCrossfadeSeconds(seconds)
+    }
+
+    fun setVolumeNormalizationEnabled(enabled: Boolean) {
+        settingsRepository.setVolumeNormalizationEnabled(enabled)
+    }
+
+    fun checkForUpdate() {
+        viewModelScope.launch {
+            updateChecker.checkForUpdate(force = true)
+        }
+    }
+
+    fun openDownloadUrl(context: Context, url: String) {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) { }
     }
 
     fun requestOverlayPermission(context: Context) {

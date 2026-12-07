@@ -22,6 +22,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zaaam.Zmusic.data.SettingsRepository
+import com.zaaam.Zmusic.data.UpdateCheckState
+import com.zaaam.Zmusic.ui.components.ZmusicLoadingIndicator
 import com.zaaam.Zmusic.ui.glass.AmbientBackground
 import com.zaaam.Zmusic.ui.glass.GlassAmbientNeutral
 import dev.chrisbanes.haze.HazeState
@@ -42,13 +44,17 @@ private val CardBorder    = Color.White.copy(alpha = 0.09f)
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel, onNavigateBack: () -> Unit) {
-    val context          = LocalContext.current
-    val bubbleEnabled    by viewModel.floatingBubbleEnabled.collectAsState()
-    val maxCacheMb       by viewModel.maxCacheMb.collectAsState()
-    val storageUsedLabel by viewModel.storageUsedLabel.collectAsState()
+    val context              = LocalContext.current
+    val bubbleEnabled        by viewModel.floatingBubbleEnabled.collectAsState()
+    val maxCacheMb           by viewModel.maxCacheMb.collectAsState()
+    val crossfadeSeconds     by viewModel.crossfadeSeconds.collectAsState()
+    val volumeNormalization  by viewModel.volumeNormalizationEnabled.collectAsState()
+    val updateState          by viewModel.updateState.collectAsState()
+    val storageUsedLabel     by viewModel.storageUsedLabel.collectAsState()
 
     var showPermissionDialog by remember { mutableStateOf(false) }
     var showCacheDialog      by remember { mutableStateOf(false) }
+    var showCrossfadeDialog  by remember { mutableStateOf(false) }
 
     if (showPermissionDialog) {
         AlertDialog(
@@ -83,6 +89,55 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigateBack: () -> Unit) {
         )
     }
 
+    if (showCrossfadeDialog) {
+        AlertDialog(
+            onDismissRequest = { showCrossfadeDialog = false },
+            containerColor = Color(0xFF181424),
+            title = { Text("Crossfade Antar Lagu", color = TextPrimary, fontWeight = FontWeight.SemiBold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "Transisi fade-out & fade-in halus saat berganti lagu secara otomatis.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SettingsRepository.CROSSFADE_OPTIONS.forEach { sec ->
+                        val isSelected = crossfadeSeconds == sec
+                        val label = if (sec == 0) "Mati" else "$sec detik"
+                        TextButton(
+                            onClick = {
+                                viewModel.setCrossfadeSeconds(sec)
+                                showCrossfadeDialog = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    label,
+                                    color = if (isSelected) BluePrimary else TextPrimary,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                                )
+                                if (isSelected) {
+                                    Icon(Icons.Default.Check, null, tint = BluePrimary, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCrossfadeDialog = false }) {
+                    Text("Tutup", color = TextSecondary)
+                }
+            }
+        )
+    }
+
     val hazeState = remember { HazeState() }
 
     AmbientBackground(
@@ -105,6 +160,28 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigateBack: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
 
                 SettingsSectionHeader("Pemutaran")
+
+                SettingsClickItem(
+                    icon = Icons.Default.Tune,
+                    iconTint = Color(0xFFB64BFF),
+                    title = "Crossfade",
+                    subtitle = if (crossfadeSeconds == 0) "Mati · perpindahan standar"
+                               else "$crossfadeSeconds detik · transisi halus antar lagu",
+                    onClick = { showCrossfadeDialog = true }
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                SettingsToggleItem(
+                    icon = Icons.Default.GraphicEq,
+                    iconTint = Color(0xFF2ED59B),
+                    title = "Normalisasi Volume",
+                    subtitle = "Seimbangkan keras-pelannya volume antar lagu YouTube",
+                    checked = volumeNormalization,
+                    onCheckedChange = { viewModel.setVolumeNormalizationEnabled(it) }
+                )
+
+                Spacer(Modifier.height(8.dp))
 
                 SettingsToggleItem(
                     icon = Icons.Default.BubbleChart, iconTint = BluePrimary,
@@ -148,6 +225,85 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigateBack: () -> Unit) {
                     subtitle = "Maks ${if (maxCacheMb < 1024) "$maxCacheMb MB" else "${maxCacheMb / 1024} GB"} untuk lagu yang diunduh",
                     onClick = { viewModel.refreshStorageInfo(); showCacheDialog = true }
                 )
+
+                Spacer(Modifier.height(20.dp))
+                SettingsSectionHeader("Pembaruan")
+
+                val updateSubtitle = when (val st = updateState) {
+                    is UpdateCheckState.Checking -> "Memeriksa pembaruan di GitHub..."
+                    is UpdateCheckState.UpdateAvailable -> "Versi ${st.info.tagName} tersedia · Ketuk untuk unduh"
+                    is UpdateCheckState.UpToDate -> "Sudah menggunakan versi terbaru (v${com.zaaam.Zmusic.BuildConfig.VERSION_NAME})"
+                    is UpdateCheckState.Error -> st.message
+                    else -> "Cek pembaruan otomatis dari GitHub Releases"
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            if (updateState is UpdateCheckState.UpdateAvailable)
+                                Color(0xFF1DB954).copy(alpha = 0.12f)
+                            else Color.White.copy(alpha = 0.04f)
+                        )
+                        .border(
+                            1.dp,
+                            if (updateState is UpdateCheckState.UpdateAvailable)
+                                Color(0xFF1ED760).copy(alpha = 0.40f)
+                            else Color.White.copy(alpha = 0.07f),
+                            RoundedCornerShape(16.dp)
+                        )
+                        .clickable {
+                            val st = updateState
+                            if (st is UpdateCheckState.UpdateAvailable) {
+                                viewModel.openDownloadUrl(context, st.info.downloadUrl)
+                            } else if (st !is UpdateCheckState.Checking) {
+                                viewModel.checkForUpdate()
+                            }
+                        }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(Color(0xFF8E59F8), Color(0xFFFF4D8D))
+                                )
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.SystemUpdate, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (updateState is UpdateCheckState.UpdateAvailable) "Unduh Pembaruan" else "Cek Pembaruan",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Color.White,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = updateSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (updateState is UpdateCheckState.UpdateAvailable)
+                                Color(0xFF1ED760)
+                            else Color.White.copy(alpha = 0.50f)
+                        )
+                    }
+                    if (updateState is UpdateCheckState.Checking) {
+                        ZmusicLoadingIndicator(size = 24.dp)
+                    } else {
+                        Icon(
+                            if (updateState is UpdateCheckState.UpdateAvailable) Icons.Default.Download else Icons.Default.ChevronRight,
+                            null,
+                            tint = if (updateState is UpdateCheckState.UpdateAvailable) Color(0xFF1ED760) else Color.White.copy(alpha = 0.35f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
 
                 Spacer(Modifier.height(24.dp))
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {

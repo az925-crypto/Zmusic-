@@ -4,6 +4,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Build
 import android.util.Log
@@ -22,6 +23,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.zaaam.Zmusic.R
 import com.zaaam.Zmusic.data.MusicRepository
+import com.zaaam.Zmusic.data.SettingsRepository
 import com.zaaam.Zmusic.di.ApplicationScope
 import com.zaaam.Zmusic.model.Song
 import com.zaaam.Zmusic.util.AudioSessionHolder
@@ -54,10 +56,19 @@ class MusicService : MediaSessionService() {
     @Inject lateinit var sleepTimerManager: SleepTimerManager
     @Inject lateinit var audioSessionHolder: AudioSessionHolder
     @Inject lateinit var equalizerManager: com.zaaam.Zmusic.util.EqualizerManager
+    @Inject lateinit var settingsRepository: SettingsRepository
     @Inject @ApplicationScope lateinit var appScope: CoroutineScope
 
     private lateinit var player: ExoPlayer
     private lateinit var mediaSession: MediaSession
+
+    // ── Audio FX & Crossfade ────────────────────────────────────────────────
+    private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var loudnessSessionId: Int = -1
+    private var sleepVolumeMultiplier: Float = 1.0f
+    private var crossfadeVolumeMultiplier: Float = 1.0f
+    private var fadeInSongId: String? = null
+    private var crossfadeMonitorJob: Job? = null
 
     // ── Coroutine Scope ─────────────────────────────────────────────────────
     private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
@@ -312,8 +323,9 @@ class MusicService : MediaSessionService() {
             .build()
 
         audioSessionHolder.setSessionId(player.audioSessionId)
-        // Attach built-in equalizer ke session ExoPlayer yang baru dibuat
+        // Attach built-in equalizer & normalisasi volume ke session ExoPlayer
         equalizerManager.ensureAttached()
+        applyVolumeNormalization(settingsRepository.volumeNormalizationEnabled.value, player.audioSessionId)
         mediaSession = MediaSession.Builder(this, player).build()
 
         // ── Player Listener ─────────────────────────────────────────────────
@@ -376,6 +388,12 @@ class MusicService : MediaSessionService() {
                             songStartTime = 0L
                             accumulatedDuration = 0L
                             hasRecordedForCurrentSong = false
+                            if (settingsRepository.crossfadeSeconds.value > 0) {
+                                fadeInSongId = nextSong.id
+                            } else {
+                                crossfadeVolumeMultiplier = 1.0f
+                                applyEffectiveVolume()
+                            }
                             broadcastWidgetUpdate(nextSong, player.isPlaying)
 
                             // Jadwalkan add lagu berikutnya ke ExoPlayer untuk
@@ -393,6 +411,9 @@ class MusicService : MediaSessionService() {
                         hasRecordedForCurrentSong = false
                         songStartTime = 0L
                         accumulatedDuration = 0L
+                        if (settingsRepository.crossfadeSeconds.value > 0) {
+                            fadeInSongId = currentSong?.id
+                        }
                     }
                     // PLAYLIST_CHANGED dan SEEK diabaikan — ditangani oleh playSong()
                 }
@@ -401,6 +422,7 @@ class MusicService : MediaSessionService() {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 audioSessionHolder.setSessionId(audioSessionId)
                 equalizerManager.ensureAttached()
+                applyVolumeNormalization(settingsRepository.volumeNormalizationEnabled.value, audioSessionId)
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -579,7 +601,8 @@ class MusicService : MediaSessionService() {
 
         serviceScope.launch {
             sleepTimerManager.volumeMultiplier.collect { multiplier ->
-                player.volume = multiplier.coerceIn(0f, 1f)
+                sleepVolumeMultiplier = multiplier.coerceIn(0f, 1f)
+                applyEffectiveVolume()
             }
         }
 
@@ -589,7 +612,23 @@ class MusicService : MediaSessionService() {
                     player.pause()
                 }
                 sleepTimerManager.resetVolumeMultiplier()
-                player.volume = 1.0f
+                sleepVolumeMultiplier = 1.0f
+                crossfadeVolumeMultiplier = 1.0f
+                applyEffectiveVolume()
+            }
+        }
+
+        // ── Normalisasi Volume (LoudnessEnhancer) ───────────────────────────
+        serviceScope.launch {
+            settingsRepository.volumeNormalizationEnabled.collect { enabled ->
+                applyVolumeNormalization(enabled, player.audioSessionId)
+            }
+        }
+
+        // ── Crossfade monitor (smooth fade-out tail + fade-in intro) ────────
+        serviceScope.launch {
+            settingsRepository.crossfadeSeconds.collect { seconds ->
+                restartCrossfadeMonitor(seconds)
             }
         }
 
@@ -801,6 +840,15 @@ class MusicService : MediaSessionService() {
                 songStartTime = 0L
                 accumulatedDuration = 0L
                 hasRecordedForCurrentSong = false
+                // Reset volume penuh saat user memilih lagu manual; fade-in lembut jika auto-advance + crossfade aktif
+                if (!userInitiated && settingsRepository.crossfadeSeconds.value > 0) {
+                    fadeInSongId = song.id
+                    crossfadeVolumeMultiplier = 0.12f
+                } else {
+                    fadeInSongId = null
+                    crossfadeVolumeMultiplier = 1.0f
+                }
+                applyEffectiveVolume()
                 broadcastWidgetUpdate(song, false) // isPlaying akan update via onIsPlayingChanged
 
                 // Reset playerQueue — kita mulai fresh dengan lagu ini
@@ -936,6 +984,8 @@ class MusicService : MediaSessionService() {
         // ── Cleanup ─────────────────────────────────────────────────────────
         sleepTimerManager.cancel()
         equalizerManager.release()
+        crossfadeMonitorJob?.cancel()
+        releaseLoudnessEnhancer()
         addNextJob?.cancel()       // GAPLESS: cancel pre-queue job
         errorRetryJob?.cancel()
         prefetchCache.clear()
@@ -946,5 +996,109 @@ class MusicService : MediaSessionService() {
         mediaSession.release()
         player.release()
         super.onDestroy()
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
+    // AUDIO ENHANCEMENTS: Volume Normalization & Crossfade
+    // ════════════════════════════════════════════════════════════════════════
+
+    private fun applyEffectiveVolume() {
+        player.volume = (sleepVolumeMultiplier * crossfadeVolumeMultiplier).coerceIn(0f, 1f)
+    }
+
+    private fun applyVolumeNormalization(enabled: Boolean, sessionId: Int) {
+        if (!enabled || sessionId <= 0) {
+            releaseLoudnessEnhancer()
+            return
+        }
+        try {
+            if (loudnessEnhancer == null || loudnessSessionId != sessionId) {
+                releaseLoudnessEnhancer()
+                loudnessEnhancer = LoudnessEnhancer(sessionId).apply {
+                    // +4.5 dB target gain dengan built-in dynamics compressor Android
+                    // agar volume antar lagu YouTube terasa seragam tanpa clipping
+                    setTargetGain(450)
+                    setEnabled(true)
+                }
+                loudnessSessionId = sessionId
+            } else {
+                loudnessEnhancer?.setEnabled(true)
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "LoudnessEnhancer tidak didukung di perangkat ini", t)
+            releaseLoudnessEnhancer()
+        }
+    }
+
+    private fun releaseLoudnessEnhancer() {
+        try {
+            loudnessEnhancer?.enabled = false
+            loudnessEnhancer?.release()
+        } catch (_: Throwable) {
+        } finally {
+            loudnessEnhancer = null
+            loudnessSessionId = -1
+        }
+    }
+
+    private fun restartCrossfadeMonitor(crossfadeSeconds: Int) {
+        crossfadeMonitorJob?.cancel()
+        if (crossfadeSeconds <= 0) {
+            fadeInSongId = null
+            crossfadeVolumeMultiplier = 1.0f
+            applyEffectiveVolume()
+            return
+        }
+        crossfadeMonitorJob = serviceScope.launch {
+            val crossfadeMs = crossfadeSeconds * 1000L
+            val fadeOutMs = (crossfadeMs * 0.55f).toLong().coerceAtLeast(800L)
+            val fadeInMs  = (crossfadeMs * 0.45f).toLong().coerceAtLeast(800L)
+            while (true) {
+                delay(100L)
+                if (!player.isPlaying) {
+                    if (crossfadeVolumeMultiplier != 1.0f && fadeInSongId == null) {
+                        crossfadeVolumeMultiplier = 1.0f
+                        applyEffectiveVolume()
+                    }
+                    continue
+                }
+                val duration = player.duration
+                val position = player.currentPosition
+                if (duration <= crossfadeMs + 2_000L || position < 0L) {
+                    if (crossfadeVolumeMultiplier != 1.0f) {
+                        crossfadeVolumeMultiplier = 1.0f
+                        applyEffectiveVolume()
+                    }
+                    continue
+                }
+                val remaining = duration - position
+                val hasNextTrack = player.hasNextMediaItem() ||
+                    queueManager.repeatMode.value != RepeatMode.OFF ||
+                    queueManager.peekNext() != null
+
+                val targetMultiplier = when {
+                    fadeInSongId != null && fadeInSongId == currentSong?.id && position < fadeInMs -> {
+                        val t = (position.toFloat() / fadeInMs).coerceIn(0f, 1f)
+                        // Smooth ease-out curve agar naik volume natural
+                        0.08f + 0.92f * (1f - (1f - t) * (1f - t))
+                    }
+                    hasNextTrack && remaining in 1L..fadeOutMs -> {
+                        val t = (remaining.toFloat() / fadeOutMs).coerceIn(0f, 1f)
+                        // Smooth ease-in curve agar turun volume lembut menjelang perpindahan
+                        0.08f + 0.92f * (t * t)
+                    }
+                    else -> {
+                        if (fadeInSongId == currentSong?.id && position >= fadeInMs) {
+                            fadeInSongId = null
+                        }
+                        1.0f
+                    }
+                }
+                if (kotlin.math.abs(targetMultiplier - crossfadeVolumeMultiplier) > 0.01f) {
+                    crossfadeVolumeMultiplier = targetMultiplier
+                    applyEffectiveVolume()
+                }
+            }
+        }
     }
 }
