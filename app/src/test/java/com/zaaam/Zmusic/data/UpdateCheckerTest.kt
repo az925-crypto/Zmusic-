@@ -18,4 +18,15 @@ class UpdateCheckerTest {
         assertFalse(checker.isNewerVersion("2.5.0", "2.5"))
         assertFalse(checker.isNewerVersion("2.5", "2.5.0"))
     }
+
+    @Test
+    fun comparesPatchVersionsEvenWithBuildMetadata() {
+        assertTrue(checker.isNewerVersion("v2.5.1+build", "2.5.0"))
+        assertFalse(checker.isNewerVersion("2.5.1", "2.5.2+build"))
+    }
+
+    @Test
+    fun ignoresNumbersInBuildMetadata() {
+        assertFalse(checker.isNewerVersion("2.5.0+build.7", "2.5.0"))
+    }
 }

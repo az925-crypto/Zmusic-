@@ -118,9 +118,11 @@ class UpdateChecker @Inject constructor() {
 
     internal fun isNewerVersion(remote: String, current: String): Boolean {
         val rParts = remote.removePrefix("v").removePrefix("V")
+            .substringBefore('+')
             .split(".", "-")
             .mapNotNull { it.toIntOrNull() }
         val cParts = current.removePrefix("v").removePrefix("V")
+            .substringBefore('+')
             .split(".", "-")
             .mapNotNull { it.toIntOrNull() }
         val maxLen = maxOf(rParts.size, cParts.size)
