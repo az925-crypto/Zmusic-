@@ -35,4 +35,12 @@ class LyricsRepositoryTest {
         assertEquals(emptyList<LyricLine>(), parser.invoke(repository, "\n  "))
         assertEquals(emptyList<LyricLine>(), parser.invoke(repository, "[ti:Title]\nUntimed"))
     }
+
+    @Test
+    fun preservesLinesTimedToWholeSecondsOrTenths() {
+        assertEquals(
+            listOf(LyricLine(2_000, "Verse"), LyricLine(2_500, "Chorus")),
+            parser.invoke(repository, "[00:02]Verse\n[00:02.5]Chorus")
+        )
+    }
 }

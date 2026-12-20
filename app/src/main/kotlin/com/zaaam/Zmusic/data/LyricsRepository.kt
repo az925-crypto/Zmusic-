@@ -163,7 +163,7 @@ class LyricsRepository @Inject constructor(
     // ── LRC Parser ─────────────────────────────────────────────────────────
 
     // FIX: Support multi-timestamp LRC lines seperti [00:15.20][01:30.50]Chorus
-    private val lrcTimestampRegex = Regex("""\[(\d{2}):(\d{2})\.(\d{2,3})]""")
+    private val lrcTimestampRegex = Regex("""\[(\d{2}):(\d{2})(?:\.(\d{1,3}))?]""")
 
     private fun parseLrc(lrc: String): List<LyricLine> {
         if (lrc.isBlank()) return emptyList()
@@ -180,7 +180,7 @@ class LyricsRepository @Inject constructor(
                 val (min, sec, ms) = match.destructured
                 val timeMs = min.toLong() * 60_000 +
                              sec.toLong() * 1_000 +
-                             (if (ms.length == 2) ms.toLong() * 10 else ms.toLong())
+                             ms.padEnd(3, '0').toLong()
                 timestamps.add(timeMs)
                 pos = match.range.last + 1
             }
