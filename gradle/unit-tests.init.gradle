@@ -1,0 +1,9 @@
+// Reuse JUnit already shipped with the Gradle wrapper.
+gradle.beforeProject { project ->
+    project.pluginManager.withPlugin('com.android.application') {
+        def gradleLib = new File(gradle.gradleHomeDir, 'lib')
+        project.dependencies.add('testImplementation', project.fileTree(gradleLib) {
+            include 'junit-4.13.2.jar', 'hamcrest-core-1.3.jar'
+        })
+    }
+}
